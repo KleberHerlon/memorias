@@ -498,3 +498,21 @@ $$;
 
 grant execute on function public.get_invite_context(text) to anon, authenticated;
 grant execute on function public.respond_to_invite(text, text, text) to anon, authenticated;
+
+-- ===========================================================================
+-- GRANTS — expõe as tabelas ao Data API (RLS continua filtrando as linhas)
+-- ===========================================================================
+grant usage on schema public to anon, authenticated;
+
+grant select on public.profiles to anon, authenticated;
+grant insert, update on public.profiles to authenticated;
+
+grant select, insert, update, delete on public.heirs to authenticated;
+
+grant select on public.stories to anon, authenticated;
+grant insert, update, delete on public.stories to authenticated;
+
+grant select, insert, update, delete on public.story_citations to authenticated;
+
+grant select on public.story_layers to anon, authenticated;
+grant insert, delete on public.story_layers to authenticated;
