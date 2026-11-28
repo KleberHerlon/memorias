@@ -279,7 +279,7 @@ export function StoryWrite() {
             <h2 className="font-serif text-lg font-semibold">Pessoas citadas</h2>
             <p className="text-sm text-ink-soft">
               Quem aparece nesta história pode aprovar, recusar ou pedir ajuste
-              em até {plural(INVITE_DAYS, 'dia')}.
+              em até {INVITE_DAYS} {plural(INVITE_DAYS, 'dia')}.
             </p>
           </div>
           <Button variant="secondary" onClick={addDraft} disabled={!canCite}>
