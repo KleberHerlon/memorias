@@ -7,6 +7,7 @@ import { StoryWrite } from './pages/StoryWrite'
 import { Invite } from './pages/Invite'
 import { Profile } from './pages/Profile'
 import { Auth } from './pages/Auth'
+import { Sobre } from './pages/Sobre'
 
 const basename = import.meta.env.BASE_URL.replace(/\/+$/, '') || '/'
 
@@ -22,6 +23,7 @@ export default function App() {
             <Route path="relato/:id/editar" element={<StoryWrite />} />
             <Route path="perfil" element={<Profile />} />
             <Route path="entrar" element={<Auth />} />
+            <Route path="sobre" element={<Sobre />} />
           </Route>
           <Route path="convite/:token" element={<Invite />} />
         </Routes>

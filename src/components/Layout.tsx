@@ -52,7 +52,13 @@ export function Layout() {
         <Outlet />
       </main>
       <footer className="border-t border-line py-8 text-center text-sm text-ink-soft">
-        Memórias — um acervo de vida, não uma rede social.
+        <p>Memórias — um acervo de vida, não uma rede social.</p>
+        <Link
+          to="/sobre"
+          className="mt-2 inline-block font-medium text-brand hover:underline"
+        >
+          Sobre o Memórias
+        </Link>
       </footer>
     </div>
   )
