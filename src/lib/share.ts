@@ -1,5 +1,6 @@
 export function inviteUrl(token: string): string {
-  return `${window.location.origin}/convite/${token}`
+  const base = import.meta.env.BASE_URL
+  return `${window.location.origin}${base}convite/${token}`
 }
 
 export function whatsappInviteLink(name: string, token: string): string {

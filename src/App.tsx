@@ -8,10 +8,12 @@ import { Invite } from './pages/Invite'
 import { Profile } from './pages/Profile'
 import { Auth } from './pages/Auth'
 
+const basename = import.meta.env.BASE_URL.replace(/\/+$/, '') || '/'
+
 export default function App() {
   return (
     <AuthProvider>
-      <BrowserRouter>
+      <BrowserRouter basename={basename}>
         <Routes>
           <Route element={<Layout />}>
             <Route index element={<Feed />} />
