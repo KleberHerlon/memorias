@@ -58,6 +58,7 @@ export interface StoryCitation {
   anonymized_label: string
   is_deceased: boolean
   contact_name: string | null
+  contact_email: string | null
   contact_channel: ContactChannel
   decline_action: DeclineAction
   no_contact_available: boolean

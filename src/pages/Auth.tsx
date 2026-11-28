@@ -14,14 +14,16 @@ export function Auth() {
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     setBusy(true)
     setError('')
+    setNotice('')
 
     if (mode === 'signup') {
-      const { error: err } = await supabase.auth.signUp({
+      const { data, error: err } = await supabase.auth.signUp({
         email,
         password,
         options: { data: { display_name: name.trim() } },
@@ -31,7 +33,15 @@ export function Auth() {
         setBusy(false)
         return
       }
-      navigate(next)
+      if (data.session) {
+        navigate(next)
+        return
+      }
+      setNotice(
+        'Conta criada! Verifique seu e-mail para confirmar o cadastro e depois entre.',
+      )
+      setPassword('')
+      setBusy(false)
     } else {
       const { error: err } = await supabase.auth.signInWithPassword({
         email,
@@ -93,6 +103,9 @@ export function Auth() {
           />
         </Field>
 
+        {notice && (
+          <p className="rounded-md bg-sage-soft px-3 py-2 text-sm text-sage">{notice}</p>
+        )}
         {error && (
           <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
         )}

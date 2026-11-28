@@ -104,6 +104,7 @@ create table if not exists public.story_citations (
   anonymized_label        text not null,
   is_deceased             boolean not null default false,
   contact_name            text,
+  contact_email           text,
   contact_channel         text not null default 'whatsapp' check (contact_channel in (
                             'whatsapp', 'email', 'copy'
                           )),

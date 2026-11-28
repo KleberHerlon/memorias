@@ -18,13 +18,14 @@ import {
 import { daysUntil, formatDate, plural } from '../lib/dates'
 import { Button, Badge, Field, inputClass } from '../components/ui'
 import { useAuth } from '../context/AuthContext'
-import { copyText, inviteUrl, mailtoInviteLink, whatsappInviteLink } from '../lib/share'
+import { copyText, inviteUrl, sendInviteEmail, whatsappInviteLink } from '../lib/share'
 
 interface CitationDraft {
   name: string
   anonymized_label: string
   is_deceased: boolean
   contact_name: string
+  contact_email: string
   contact_channel: ContactChannel
   decline_action: DeclineAction
   no_contact_available: boolean
@@ -35,6 +36,7 @@ const emptyCitation = (): CitationDraft => ({
   anonymized_label: 'uma pessoa próxima',
   is_deceased: false,
   contact_name: '',
+  contact_email: '',
   contact_channel: 'whatsapp',
   decline_action: 'anonymize',
   no_contact_available: false,
@@ -43,7 +45,7 @@ const emptyCitation = (): CitationDraft => ({
 export function StoryWrite() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
-  const { user } = useAuth()
+  const { user, profile } = useAuth()
   const isEdit = Boolean(id)
 
   const [title, setTitle] = useState('')
@@ -155,16 +157,31 @@ export function StoryWrite() {
         anonymized_label: d.anonymized_label.trim() || 'uma pessoa próxima',
         is_deceased: d.is_deceased,
         contact_name: d.contact_name.trim() || null,
+        contact_email: d.contact_email.trim() || null,
         contact_channel: d.contact_channel,
         decline_action: d.decline_action,
         no_contact_available: d.no_contact_available,
         status: d.no_contact_available ? 'anonymized' : 'pending',
       }))
-      const { error: err } = await supabase.from('story_citations').insert(rows)
+      const { data: inserted, error: err } = await supabase
+        .from('story_citations')
+        .insert(rows)
+        .select()
       if (err) {
         setError(err.message)
         setSaving(false)
         return
+      }
+      const authorName = profile?.display_name || user.email || ''
+      for (const row of inserted ?? []) {
+        if (row.contact_channel !== 'email' || !row.contact_email) continue
+        await sendInviteEmail({
+          to: row.contact_email,
+          citedName: row.name,
+          token: row.invite_token,
+          storyTitle: title.trim(),
+          authorName,
+        })
       }
     }
 
@@ -287,7 +304,12 @@ export function StoryWrite() {
         {existing.length > 0 && (
           <ul className="mb-4 space-y-2">
             {existing.map((c) => (
-              <ExistingCitation key={c.id} citation={c} />
+              <ExistingCitation
+                key={c.id}
+                citation={c}
+                storyTitle={title}
+                authorName={profile?.display_name || user.email || ''}
+              />
             ))}
           </ul>
         )}
@@ -409,6 +431,17 @@ function CitationForm({
               <option value="copy">Copiar link</option>
             </select>
           </Field>
+          {d.contact_channel === 'email' && (
+            <Field label="E-mail da pessoa">
+              <input
+                type="email"
+                value={d.contact_email}
+                onChange={(e) => onChange({ contact_email: e.target.value })}
+                className={inputClass}
+                placeholder="email@exemplo.com"
+              />
+            </Field>
+          )}
           <Field label="Se a pessoa recusar" hint="Define o que acontece com o nome dela.">
             <select
               value={d.decline_action}
@@ -425,10 +458,33 @@ function CitationForm({
   )
 }
 
-function ExistingCitation({ citation: c }: { citation: StoryCitation }) {
+function ExistingCitation({
+  citation: c,
+  storyTitle,
+  authorName,
+}: {
+  citation: StoryCitation
+  storyTitle: string
+  authorName: string
+}) {
   const [copied, setCopied] = useState(false)
+  const [mailState, setMailState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle')
   const pending = c.status === 'pending'
   const left = daysUntil(c.expires_at)
+
+  async function sendEmail() {
+    if (!c.contact_email) return
+    setMailState('sending')
+    const ok = await sendInviteEmail({
+      to: c.contact_email,
+      citedName: c.name,
+      token: c.invite_token,
+      storyTitle,
+      authorName,
+    })
+    setMailState(ok ? 'sent' : 'error')
+    setTimeout(() => setMailState('idle'), 3000)
+  }
 
   return (
     <li className="rounded-lg border border-line bg-paper/50 px-4 py-3">
@@ -467,12 +523,20 @@ function ExistingCitation({ citation: c }: { citation: StoryCitation }) {
             >
               <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
             </a>
-            <a
-              href={mailtoInviteLink(c.name, c.invite_token)}
-              className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2.5 py-1.5 text-xs font-medium text-ink hover:bg-paper"
+            <button
+              onClick={sendEmail}
+              disabled={mailState === 'sending'}
+              className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2.5 py-1.5 text-xs font-medium text-ink hover:bg-paper disabled:opacity-50"
             >
-              <Mail className="h-3.5 w-3.5" /> E-mail
-            </a>
+              <Mail className="h-3.5 w-3.5" />{' '}
+              {mailState === 'sending'
+                ? 'Enviando…'
+                : mailState === 'sent'
+                  ? 'Enviado!'
+                  : mailState === 'error'
+                    ? 'Falhou'
+                    : 'E-mail'}
+            </button>
             <button
               onClick={async () => {
                 await copyText(inviteUrl(c.invite_token))
