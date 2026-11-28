@@ -13,25 +13,28 @@ export function Layout() {
   return (
     <div className="min-h-screen bg-paper text-ink">
       <header className="sticky top-0 z-20 border-b border-line bg-paper/90 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-3xl items-center justify-between px-4">
-          <Link to="/" className="font-serif text-2xl font-semibold tracking-tight">
+        <div className="mx-auto flex h-14 max-w-3xl items-center justify-between gap-2 px-3 sm:px-4">
+          <Link to="/" className="font-serif text-xl font-semibold tracking-tight sm:text-2xl">
             Memórias
           </Link>
-          <nav className="flex items-center gap-4">
+          <nav className="flex min-w-0 items-center gap-3 sm:gap-4">
             <NavLink to="/" end className={navLinkClass}>
               Acervo
             </NavLink>
             {user ? (
               <>
                 <NavLink to="/novo" className={navLinkClass}>
-                  + Novo relato
+                  <span className="sm:hidden">Novo</span>
+                  <span className="hidden sm:inline">+ Novo relato</span>
                 </NavLink>
                 <NavLink to="/perfil" className={navLinkClass}>
-                  {profile?.display_name || 'Perfil'}
+                  <span className="block max-w-24 truncate">
+                    {profile?.display_name || 'Perfil'}
+                  </span>
                 </NavLink>
                 <button
                   onClick={signOut}
-                  className="inline-flex items-center gap-1 text-sm text-ink-soft transition-colors hover:text-ink"
+                  className="inline-flex shrink-0 items-center gap-1 text-sm text-ink-soft transition-colors hover:text-ink"
                   title="Sair"
                 >
                   <LogOut className="h-4 w-4" />
