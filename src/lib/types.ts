@@ -69,12 +69,14 @@ export interface StoryCitation {
   responded_at: string | null
   note_to_author: string | null
   counterpart_profile_id: string | null
+  layer_id: string | null
   created_at: string
 }
 
 export interface StoryCitationPublic {
   id: string
   story_id: string
+  layer_id: string | null
   is_deceased: boolean
   contact_channel: ContactChannel
   decline_action: DeclineAction

@@ -29,3 +29,12 @@ export function formatDateLong(date: string | null): string {
 export function plural(n: number, singular: string, pluralForm?: string): string {
   return n === 1 ? singular : (pluralForm ?? `${singular}s`)
 }
+
+// Citações diretas ao relato original só são permitidas enquanto ainda restam
+// ao menos 21 dias para o congelamento (locked_at) — ou seja, nos primeiros 9
+// dias após a publicação (30 dias de congelamento - 21 dias de convite).
+export function canAddDirectCitations(lockedAt: string | null): boolean {
+  if (!lockedAt) return true
+  const cutoff = new Date(lockedAt).getTime() - 21 * 24 * 60 * 60 * 1000
+  return Date.now() <= cutoff
+}

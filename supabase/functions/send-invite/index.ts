@@ -14,43 +14,60 @@ function json(body: unknown, status = 200) {
   })
 }
 
+function formatDate(iso: string): string {
+  try {
+    return new Intl.DateTimeFormat('pt-BR', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    }).format(new Date(iso))
+  } catch {
+    return ''
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders })
   }
 
   try {
-    const { to, citedName, token, storyTitle, authorName } = await req.json()
+    const { to, citedName, token, storyTitle, authorName, expiresAt } = await req.json()
     if (!to || !token || !citedName) {
       return json({ error: 'Campos obrigatórios ausentes (to, token, citedName).' }, 400)
     }
 
     const url = `${SITE_URL}/convite/${token}`
+    const expires = expiresAt ? formatDate(expiresAt) : ''
 
     const html = `
       <div style="font-family: Georgia, 'Times New Roman', serif; max-width: 520px; margin: 0 auto; padding: 32px; background: #f4efe6; color: #1e242b; line-height: 1.6;">
         <h1 style="font-size: 24px; margin: 0 0 4px;">Memórias</h1>
-        <p style="color: #59636f; margin: 0 0 28px; font-size: 14px;">Um acervo de histórias de vida, escrito por quem as viveu.</p>
+        <p style="color: #59636f; margin: 0 0 28px; font-size: 14px;">Um acervo digital de histórias reais de vida, criado para preservar vivências humanas com respeito e verdade — sem curtidas, seguidores ou algoritmos.</p>
 
-        <p style="margin: 0 0 16px;">Olá!</p>
+        <p style="margin: 0 0 16px;">Olá, ${citedName},</p>
         <p style="margin: 0 0 16px;">
-          <strong>${authorName}</strong> escreveu a história <em>“${storyTitle}”</em> em que você aparece como
-          <strong>${citedName}</strong> e pede a sua confirmação antes de publicar o seu nome.
+          ${authorName} escreveu um relato sobre uma vivência que vocês compartilharam —
+          <em>“${storyTitle}”</em> — e citou você nessa história.
         </p>
 
-        <p style="margin: 28px 0;">
-          <a href="${url}" style="display: inline-block; background: #b45309; color: #ffffff; padding: 12px 24px; border-radius: 6px; text-decoration: none; font-size: 15px;">Ler a história e responder</a>
-        </p>
+        <h2 style="font-size: 16px; margin: 24px 0 4px;">O que é o Memórias?</h2>
+        <p style="color: #59636f; margin: 0 0 16px; font-size: 14px;">Um acervo digital de histórias reais de vida, criado para preservar vivências humanas com respeito e verdade — sem curtidas, seguidores ou algoritmos.</p>
 
-        <p style="color: #59636f; margin: 20px 0 8px; font-size: 14px;">Ao abrir o link, você poderá:</p>
+        <h2 style="font-size: 16px; margin: 24px 0 4px;">Por que você recebeu este convite?</h2>
+        <p style="color: #59636f; margin: 0 0 8px; font-size: 14px;">Nenhuma pessoa tem seu nome publicado sem consentimento. Você pode ler o relato na íntegra agora mesmo (sem precisar criar conta) e escolher uma das opções:</p>
         <ul style="color: #59636f; font-size: 14px; margin: 0 0 16px; padding-left: 20px;">
-          <li><strong>Aprovar</strong> o uso do seu nome;</li>
-          <li><strong>Recusar</strong> — o nome é trocado por uma descrição anônima;</li>
-          <li><strong>Solicitar um ajuste</strong> no texto antes da publicação.</li>
+          <li><strong>Aprovar</strong> seu nome e, se quiser, adicionar a sua própria versão ou complemento à história.</li>
+          <li><strong>Recusar</strong> a citação, mantendo seu nome anônimo no texto.</li>
+          <li><strong>Solicitar um ajuste</strong> diretamente ao autor antes da publicação.</li>
         </ul>
 
+        <p style="margin: 28px 0;">
+          <a href="${url}" style="display: inline-block; background: #b45309; color: #ffffff; padding: 12px 24px; border-radius: 6px; text-decoration: none; font-size: 15px;">Ler relato e responder ao convite</a>
+        </p>
+
         <p style="color: #59636f; font-size: 13px; margin: 24px 0 0; border-top: 1px solid #e5dec9; padding-top: 16px;">
-          O convite expira em 14 dias. Este link é pessoal e não deve ser compartilhado.
+          Por ser um ciclo de reflexão e memória, este convite fica disponível por 21 dias${expires ? ` (até ${expires})` : ''}. Caso não haja resposta até lá, o relato será preservado automaticamente mantendo sua identidade anônima.
         </p>
       </div>
     `
@@ -64,7 +81,7 @@ Deno.serve(async (req) => {
       body: JSON.stringify({
         from: MAIL_FROM,
         to: [to],
-        subject: `${authorName} pede sua confirmação em uma história no Memórias`,
+        subject: `Você foi citado(a) em uma história no Memórias`,
         html,
       }),
     })

@@ -1,46 +1,22 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Copy, Mail, MessageCircle, Plus, Send, Trash2 } from 'lucide-react'
+import { Plus, Send } from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import type {
-  CategoryId,
-  ContactChannel,
-  DeclineAction,
-  StoryCitation,
-  Visibility,
-} from '../lib/types'
+import type { CategoryId, StoryCitation, Visibility } from '../lib/types'
 import {
   CATEGORIES,
   MAX_BODY_LENGTH,
   VISIBILITIES,
   FREEZE_DAYS,
+  INVITE_DAYS,
 } from '../lib/constants'
-import { daysUntil, formatDate, plural } from '../lib/dates'
+import { daysUntil, formatDate, plural, canAddDirectCitations } from '../lib/dates'
 import { Button, Badge, Field, inputClass } from '../components/ui'
+import { CitationForm, emptyCitation } from '../components/CitationForm'
+import type { CitationDraft } from '../components/CitationForm'
+import { CitationShareButtons } from '../components/CitationShare'
 import { useAuth } from '../context/AuthContext'
-import { copyText, inviteUrl, sendInviteEmail, whatsappInviteLink } from '../lib/share'
-
-interface CitationDraft {
-  name: string
-  anonymized_label: string
-  is_deceased: boolean
-  contact_name: string
-  contact_email: string
-  contact_channel: ContactChannel
-  decline_action: DeclineAction
-  no_contact_available: boolean
-}
-
-const emptyCitation = (): CitationDraft => ({
-  name: '',
-  anonymized_label: 'uma pessoa próxima',
-  is_deceased: false,
-  contact_name: '',
-  contact_email: '',
-  contact_channel: 'whatsapp',
-  decline_action: 'anonymize',
-  no_contact_available: false,
-})
+import { sendInviteEmail } from '../lib/share'
 
 export function StoryWrite() {
   const { id } = useParams<{ id: string }>()
@@ -96,11 +72,16 @@ export function StoryWrite() {
     )
   }
 
+  const frozen = lockedAt !== null && (daysUntil(lockedAt) ?? 0) <= 0
+  const canCite = canAddDirectCitations(lockedAt)
+  const directCitations = existing.filter((c) => !c.layer_id)
+
   function updateDraft(i: number, patch: Partial<CitationDraft>) {
     setDrafts((d) => d.map((draft, idx) => (idx === i ? { ...draft, ...patch } : draft)))
   }
 
   function addDraft() {
+    if (!canCite) return
     setDrafts((d) => [...d, emptyCitation()])
   }
 
@@ -112,6 +93,13 @@ export function StoryWrite() {
     if (!user) return
     if (!title.trim() || !body.trim()) {
       setError('Preencha ao menos título e texto.')
+      return
+    }
+    const citations = drafts.filter((d) => d.name.trim())
+    if (citations.length > 0 && !canCite) {
+      setError(
+        'Novas citações diretas só são permitidas nos primeiros 9 dias. Cite pessoas em uma Nota de Atualização.',
+      )
       return
     }
     setSaving(true)
@@ -149,7 +137,6 @@ export function StoryWrite() {
       storyId = data.id
     }
 
-    const citations = drafts.filter((d) => d.name.trim())
     if (citations.length > 0 && storyId) {
       const rows = citations.map((d) => ({
         story_id: storyId!,
@@ -181,6 +168,7 @@ export function StoryWrite() {
           token: row.invite_token,
           storyTitle: title.trim(),
           authorName,
+          expiresAt: row.expires_at,
         })
       }
     }
@@ -190,8 +178,6 @@ export function StoryWrite() {
   }
 
   if (loading) return <p className="text-ink-soft">Carregando…</p>
-
-  const frozen = lockedAt !== null && (daysUntil(lockedAt) ?? 0) <= 0
 
   return (
     <div className="space-y-6">
@@ -293,17 +279,28 @@ export function StoryWrite() {
             <h2 className="font-serif text-lg font-semibold">Pessoas citadas</h2>
             <p className="text-sm text-ink-soft">
               Quem aparece nesta história pode aprovar, recusar ou pedir ajuste
-              em até {plural(14, 'dia')}.
+              em até {plural(INVITE_DAYS, 'dia')}.
             </p>
           </div>
-          <Button variant="secondary" onClick={addDraft}>
+          <Button variant="secondary" onClick={addDraft} disabled={!canCite}>
             <Plus className="h-4 w-4" /> Adicionar citado
           </Button>
         </div>
 
-        {existing.length > 0 && (
+        {!canCite && (
+          <p className="mb-4 rounded-md border border-brand/20 bg-brand-soft/50 px-3 py-2 text-sm text-brand">
+            O período para citar pessoas diretamente no relato (primeiros 9 dias)
+            terminou. Agora, novas pessoas só podem ser citadas em uma{' '}
+            <Link to={`/relato/${id}`} className="font-medium underline">
+              Nota de Atualização
+            </Link>{' '}
+            no relato.
+          </p>
+        )}
+
+        {directCitations.length > 0 && (
           <ul className="mb-4 space-y-2">
-            {existing.map((c) => (
+            {directCitations.map((c) => (
               <ExistingCitation
                 key={c.id}
                 citation={c}
@@ -314,7 +311,7 @@ export function StoryWrite() {
           </ul>
         )}
 
-        {drafts.length === 0 && existing.length === 0 && (
+        {drafts.length === 0 && directCitations.length === 0 && (
           <p className="rounded-md border border-dashed border-line p-4 text-sm text-ink-soft">
             Nenhuma pessoa citada. Adicione quem participou desta história para
             que possa confirmar como quer ser lembrado(a).
@@ -345,119 +342,6 @@ export function StoryWrite() {
   )
 }
 
-function CitationForm({
-  draft: d,
-  onChange,
-  onRemove,
-}: {
-  draft: CitationDraft
-  onChange: (patch: Partial<CitationDraft>) => void
-  onRemove: () => void
-}) {
-  return (
-    <div className="mb-4 rounded-lg border border-line bg-paper/50 p-4">
-      <div className="mb-3 flex items-center justify-between">
-        <span className="text-sm font-medium text-ink">
-          {d.name.trim() || 'Novo citado'}
-        </span>
-        <button
-          onClick={onRemove}
-          className="text-ink-soft hover:text-red-700"
-          title="Remover"
-        >
-          <Trash2 className="h-4 w-4" />
-        </button>
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Nome">
-          <input
-            value={d.name}
-            onChange={(e) => onChange({ name: e.target.value })}
-            className={inputClass}
-            placeholder="Nome da pessoa"
-          />
-        </Field>
-        <Field label="Texto anônimo (se o nome for ocultado)">
-          <input
-            value={d.anonymized_label}
-            onChange={(e) => onChange({ anonymized_label: e.target.value })}
-            className={inputClass}
-            placeholder="Ex.: um amigo da época"
-          />
-        </Field>
-      </div>
-
-      <label className="mt-3 flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          checked={d.is_deceased}
-          onChange={(e) => onChange({ is_deceased: e.target.checked })}
-          className="accent-brand"
-        />
-        Pessoa falecida
-      </label>
-
-      {d.is_deceased ? (
-        <div className="mt-3 space-y-3">
-          <Field label="Contato de um familiar ou pessoa próxima (para validar)">
-            <input
-              value={d.contact_name}
-              onChange={(e) => onChange({ contact_name: e.target.value })}
-              className={inputClass}
-              placeholder="Nome do familiar"
-            />
-          </Field>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={d.no_contact_available}
-              onChange={(e) => onChange({ no_contact_available: e.target.checked })}
-              className="accent-brand"
-            />
-            Sem contato próximo disponível (publica já com nome anonimizado)
-          </label>
-        </div>
-      ) : (
-        <div className="mt-3 space-y-3">
-          <Field label="Como enviar o convite">
-            <select
-              value={d.contact_channel}
-              onChange={(e) => onChange({ contact_channel: e.target.value as ContactChannel })}
-              className={inputClass}
-            >
-              <option value="whatsapp">WhatsApp (link)</option>
-              <option value="email">E-mail</option>
-              <option value="copy">Copiar link</option>
-            </select>
-          </Field>
-          {d.contact_channel === 'email' && (
-            <Field label="E-mail da pessoa">
-              <input
-                type="email"
-                value={d.contact_email}
-                onChange={(e) => onChange({ contact_email: e.target.value })}
-                className={inputClass}
-                placeholder="email@exemplo.com"
-              />
-            </Field>
-          )}
-          <Field label="Se a pessoa recusar" hint="Define o que acontece com o nome dela.">
-            <select
-              value={d.decline_action}
-              onChange={(e) => onChange({ decline_action: e.target.value as DeclineAction })}
-              className={inputClass}
-            >
-              <option value="anonymize">Anonimizar o nome</option>
-              <option value="return_for_review">Devolver para revisão</option>
-            </select>
-          </Field>
-        </div>
-      )}
-    </div>
-  )
-}
-
 function ExistingCitation({
   citation: c,
   storyTitle,
@@ -467,24 +351,8 @@ function ExistingCitation({
   storyTitle: string
   authorName: string
 }) {
-  const [copied, setCopied] = useState(false)
-  const [mailState, setMailState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle')
   const pending = c.status === 'pending'
   const left = daysUntil(c.expires_at)
-
-  async function sendEmail() {
-    if (!c.contact_email) return
-    setMailState('sending')
-    const ok = await sendInviteEmail({
-      to: c.contact_email,
-      citedName: c.name,
-      token: c.invite_token,
-      storyTitle,
-      authorName,
-    })
-    setMailState(ok ? 'sent' : 'error')
-    setTimeout(() => setMailState('idle'), 3000)
-  }
 
   return (
     <li className="rounded-lg border border-line bg-paper/50 px-4 py-3">
@@ -514,40 +382,14 @@ function ExistingCitation({
         </div>
 
         {pending && left !== null && left > 0 && (
-          <div className="flex gap-2">
-            <a
-              href={whatsappInviteLink(c.name, c.invite_token)}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 rounded-md bg-sage px-2.5 py-1.5 text-xs font-medium text-white hover:bg-sage/90"
-            >
-              <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
-            </a>
-            <button
-              onClick={sendEmail}
-              disabled={mailState === 'sending'}
-              className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2.5 py-1.5 text-xs font-medium text-ink hover:bg-paper disabled:opacity-50"
-            >
-              <Mail className="h-3.5 w-3.5" />{' '}
-              {mailState === 'sending'
-                ? 'Enviando…'
-                : mailState === 'sent'
-                  ? 'Enviado!'
-                  : mailState === 'error'
-                    ? 'Falhou'
-                    : 'E-mail'}
-            </button>
-            <button
-              onClick={async () => {
-                await copyText(inviteUrl(c.invite_token))
-                setCopied(true)
-                setTimeout(() => setCopied(false), 2000)
-              }}
-              className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2.5 py-1.5 text-xs font-medium text-ink hover:bg-paper"
-            >
-              <Copy className="h-3.5 w-3.5" /> {copied ? 'Copiado!' : 'Copiar link'}
-            </button>
-          </div>
+          <CitationShareButtons
+            citedName={c.name}
+            creatorName={authorName}
+            storyTitle={storyTitle}
+            expiresAt={c.expires_at}
+            token={c.invite_token}
+            contactEmail={c.contact_email}
+          />
         )}
       </div>
     </li>

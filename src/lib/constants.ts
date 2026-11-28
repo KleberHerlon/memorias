@@ -33,4 +33,4 @@ export const VISIBILITY_LABELS = Object.fromEntries(
 
 export const MAX_BODY_LENGTH = 15000
 export const FREEZE_DAYS = 30
-export const INVITE_DAYS = 14
+export const INVITE_DAYS = 21

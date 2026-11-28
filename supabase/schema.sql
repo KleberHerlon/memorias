@@ -4,7 +4,7 @@
 -- Acervo digital herdável de histórias de vida.
 -- Regras principais:
 --   * Congelamento do relato após 30 dias de published_at (texto original imutável)
---   * Convites a citados com expiração automática em 14 dias
+--   * Convites a citados com expiração automática em 21 dias
 --   * 3 níveis de visibilidade: public | family_cited | legacy_vault
 --   * Herdeiros de confiança + "Passar o bastão"
 -- ----------------------------------------------------------------------------
@@ -95,7 +95,7 @@ create index if not exists stories_author_idx on public.stories (author_id);
 create index if not exists stories_published_idx on public.stories (published_at desc);
 
 -- ---------------------------------------------------------------------------
--- 4. story_citations — pessoas citadas + fluxo de convite/aprovação (14 dias)
+-- 4. story_citations — pessoas citadas + fluxo de convite/aprovação (21 dias)
 -- ---------------------------------------------------------------------------
 create table if not exists public.story_citations (
   id                      uuid primary key default gen_random_uuid(),
@@ -121,7 +121,7 @@ create table if not exists public.story_citations (
                           )),
   invite_token            text unique not null default (encode(gen_random_bytes(24), 'hex')),
   invited_at              timestamptz not null default now(),
-  expires_at              timestamptz not null default (now() + interval '14 days'),
+  expires_at              timestamptz not null default (now() + interval '21 days'),
   responded_at            timestamptz,
   note_to_author          text,
   counterpart_profile_id  uuid references public.profiles (id) on delete set null,
@@ -149,9 +149,51 @@ create table if not exists public.story_layers (
 
 create index if not exists layers_story_idx on public.story_layers (story_id);
 
+-- Vínculo opcional da citação a uma nota/camada (citações tardias em Notas de
+-- Atualização). Referencia story_layers, por isso é adicionado via ALTER após
+-- a criação da tabela de camadas (dependência circular story_layers<->citations).
+alter table public.story_citations
+  add column if not exists layer_id uuid references public.story_layers (id) on delete cascade;
+
+create index if not exists citations_layer_idx on public.story_citations (layer_id);
+
 -- ===========================================================================
 -- FUNÇÕES AUXILIARES DE ACESSO (security definer)
 -- ===========================================================================
+
+-- O usuário atual é o autor do relato?
+create or replace function public.is_story_author(p_story uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.stories s
+    where s.id = p_story
+      and s.author_id = auth.uid()
+  );
+$$;
+
+-- Ainda é permitido adicionar citações DIRETAS ao relato original?
+-- Somente enquanto now() + 21 dias <= locked_at (ou seja, nos primeiros 9 dias
+-- após a publicação — os 30 dias de congelamento menos os 21 dias de convite).
+create or replace function public.can_cite_directly(p_story uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(
+    (select (now() + interval '21 days') <= s.locked_at
+     from public.stories s
+     where s.id = p_story),
+    false
+  );
+$$;
 
 -- Herdeiro de confiança: e-mail do usuário logado bate com algum herdeiro.
 create or replace function public.is_trusted_heir(author uuid)
@@ -272,22 +314,32 @@ create policy "stories: autor apaga relato"
 -- ---------------- story_citations ----------------
 -- Somente o AUTOR do relato lê/gerencia a tabela base (contém invite_token e
 -- nome real). Demais leitores usam a VIEW mascarada story_citations_view.
-create policy "citations: autor gerencia citacoes do proprio relato"
-  on public.story_citations for all
-  using (
-    exists (
-      select 1 from public.stories s
-      where s.id = story_citations.story_id
-        and s.author_id = auth.uid()
-    )
-  )
+-- A inserção de citações DIRETAS (sem layer_id) é permitida apenas nos
+-- primeiros 9 dias (enquanto resta >= 21 dias para o congelamento).
+drop policy if exists "citations: autor gerencia citacoes do proprio relato" on public.story_citations;
+
+create policy "citations: autor le citacoes do proprio relato"
+  on public.story_citations for select
+  using (public.is_story_author(story_citations.story_id));
+
+create policy "citations: autor insere citacao"
+  on public.story_citations for insert
   with check (
-    exists (
-      select 1 from public.stories s
-      where s.id = story_citations.story_id
-        and s.author_id = auth.uid()
+    public.is_story_author(story_citations.story_id)
+    and (
+      story_citations.layer_id is not null
+      or public.can_cite_directly(story_citations.story_id)
     )
   );
+
+create policy "citations: autor atualiza citacao"
+  on public.story_citations for update
+  using (public.is_story_author(story_citations.story_id))
+  with check (public.is_story_author(story_citations.story_id));
+
+create policy "citations: autor apaga citacao"
+  on public.story_citations for delete
+  using (public.is_story_author(story_citations.story_id));
 
 -- ---------------- story_layers ----------------
 create policy "layers: leitura espelha visibilidade do relato"
@@ -353,6 +405,47 @@ create trigger story_lock_trigger
   for each row execute function public.enforce_story_lock();
 
 -- ===========================================================================
+-- JANELA DE CITAÇÃO — citações diretas só nos primeiros 9 dias; depois, via
+-- Nota de Atualização (story_layers) com layer_id e janela própria de 21 dias.
+-- ===========================================================================
+create or replace function public.enforce_citation_window()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_layer_story uuid;
+begin
+  -- Em atualizações que não mudam story_id/layer_id (ex.: resposta ao convite),
+  -- não há o que validar.
+  if tg_op = 'UPDATE'
+     and old.story_id is not distinct from new.story_id
+     and old.layer_id is not distinct from new.layer_id then
+    return new;
+  end if;
+
+  if new.layer_id is not null then
+    select story_id into v_layer_story
+    from public.story_layers
+    where id = new.layer_id;
+    if v_layer_story is null or v_layer_story <> new.story_id then
+      raise exception 'A nota/camada informada não pertence a este relato.';
+    end if;
+  elsif not public.can_cite_directly(new.story_id) then
+    raise exception 'Novas citações diretas só são permitidas nos primeiros 9 dias após a publicação. Depois, cite em uma Nota de Atualização.';
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists citation_window_trigger on public.story_citations;
+create trigger citation_window_trigger
+  before insert or update on public.story_citations
+  for each row execute function public.enforce_citation_window();
+
+-- ===========================================================================
 -- VIEW PÚBLICA MASCARADA — exibe citados sem vazar nome pendente nem token
 -- ===========================================================================
 -- Leitura permitida apenas quando o relato é legível (can_read_story).
@@ -363,6 +456,7 @@ create or replace view public.story_citations_view as
 select
   c.id,
   c.story_id,
+  c.layer_id,
   c.is_deceased,
   c.contact_channel,
   c.decline_action,

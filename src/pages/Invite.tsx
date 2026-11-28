@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { Check, Clock, MessageSquare, Shield, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import type { InviteContext } from '../lib/types'
-import { CATEGORY_LABELS } from '../lib/constants'
+import { CATEGORY_LABELS, INVITE_DAYS } from '../lib/constants'
 import { formatDate } from '../lib/dates'
 import { Button, inputClass } from '../components/ui'
 import { useAuth } from '../context/AuthContext'
@@ -73,7 +73,7 @@ export function Invite() {
             <Shield className="mx-auto mb-3 h-8 w-8 text-ink-soft" />
             <p className="font-medium">Convite inválido ou expirado.</p>
             <p className="mt-1 text-sm text-ink-soft">
-              Os convites expiram em 14 dias. Peça um novo link ao autor.
+              Os convites expiram em {INVITE_DAYS} dias. Peça um novo link ao autor.
             </p>
           </div>
         ) : result ? (
