@@ -1,0 +1,116 @@
+export type Visibility = 'public' | 'family_cited' | 'legacy_vault'
+
+export type CategoryId =
+  | 'raizes_familia'
+  | 'trabalho_oficio'
+  | 'viradas_vida'
+  | 'amizades_encontros'
+  | 'reflexoes_cartas'
+  | 'outro_cotidiano'
+
+export type CitationStatus =
+  | 'pending'
+  | 'approved'
+  | 'declined'
+  | 'expired_anonymized'
+  | 'anonymized'
+
+export type ContactChannel = 'whatsapp' | 'email' | 'copy'
+export type DeclineAction = 'anonymize' | 'return_for_review'
+export type LayerType = 'author_note' | 'counterpart_complement'
+
+export interface Profile {
+  id: string
+  display_name: string
+  avatar_url: string | null
+  bio: string | null
+  pass_the_baton: boolean
+  last_active_at: string | null
+  created_at: string
+}
+
+export interface Heir {
+  id: string
+  author_id: string
+  name: string
+  email: string
+  created_at: string
+}
+
+export interface Story {
+  id: string
+  author_id: string
+  title: string
+  body: string
+  category: CategoryId
+  era: string
+  visibility: Visibility
+  published_at: string
+  locked_at: string
+  created_at: string
+  updated_at: string
+}
+
+export interface StoryCitation {
+  id: string
+  story_id: string
+  name: string
+  anonymized_label: string
+  is_deceased: boolean
+  contact_name: string | null
+  contact_channel: ContactChannel
+  decline_action: DeclineAction
+  no_contact_available: boolean
+  status: CitationStatus
+  invite_token: string
+  invited_at: string
+  expires_at: string
+  responded_at: string | null
+  note_to_author: string | null
+  counterpart_profile_id: string | null
+  created_at: string
+}
+
+export interface StoryCitationPublic {
+  id: string
+  story_id: string
+  is_deceased: boolean
+  contact_channel: ContactChannel
+  decline_action: DeclineAction
+  no_contact_available: boolean
+  status: CitationStatus
+  effective_status: CitationStatus
+  invited_at: string
+  expires_at: string
+  responded_at: string | null
+  note_to_author: string | null
+  counterpart_profile_id: string | null
+  created_at: string
+  display_name: string
+}
+
+export interface StoryLayer {
+  id: string
+  story_id: string
+  author_id: string
+  citation_id: string | null
+  layer_type: LayerType
+  body: string
+  created_at: string
+}
+
+export interface InviteContext {
+  citation_id: string
+  story_id: string
+  story_title: string
+  story_body: string
+  story_category: CategoryId
+  story_era: string
+  story_visibility: Visibility
+  author_name: string
+  citation_name: string
+  citation_is_deceased: boolean
+  citation_status: CitationStatus
+  citation_expires_at: string
+  citation_decline_action: DeclineAction
+}

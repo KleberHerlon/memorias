@@ -1,0 +1,500 @@
+-- ============================================================================
+-- MEMÓRIAS — Schema Supabase (PostgreSQL + Row Level Security)
+-- ----------------------------------------------------------------------------
+-- Acervo digital herdável de histórias de vida.
+-- Regras principais:
+--   * Congelamento do relato após 30 dias de published_at (texto original imutável)
+--   * Convites a citados com expiração automática em 14 dias
+--   * 3 níveis de visibilidade: public | family_cited | legacy_vault
+--   * Herdeiros de confiança + "Passar o bastão"
+-- ----------------------------------------------------------------------------
+-- Execute este arquivo integralmente no SQL Editor do Supabase.
+-- ============================================================================
+
+create extension if not exists pgcrypto;
+
+-- ---------------------------------------------------------------------------
+-- TIPOS (usamos CHECK constraints para manter flexibilidade de migração)
+-- ---------------------------------------------------------------------------
+
+-- ---------------------------------------------------------------------------
+-- 1. profiles — perfil de cada autor (ligado ao auth.users)
+-- ---------------------------------------------------------------------------
+create table if not exists public.profiles (
+  id               uuid primary key references auth.users (id) on delete cascade,
+  display_name     text not null default '',
+  avatar_url       text,
+  bio              text,
+  pass_the_baton   boolean not null default false,
+  last_active_at   timestamptz,
+  created_at       timestamptz not null default now()
+);
+
+-- Cria o perfil automaticamente a cada novo usuário.
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  insert into public.profiles (id, display_name)
+  values (new.id, coalesce(new.raw_user_meta_data ->> 'display_name', ''))
+  on conflict (id) do nothing;
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- ---------------------------------------------------------------------------
+-- 2. heirs — herdeiros de confiança (nome + e-mail)
+-- ---------------------------------------------------------------------------
+create table if not exists public.heirs (
+  id         uuid primary key default gen_random_uuid(),
+  author_id  uuid not null references public.profiles (id) on delete cascade,
+  name       text not null,
+  email      text not null,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists heirs_author_idx on public.heirs (author_id);
+
+-- ---------------------------------------------------------------------------
+-- 3. stories — relatos (o núcleo do acervo)
+-- ---------------------------------------------------------------------------
+create table if not exists public.stories (
+  id           uuid primary key default gen_random_uuid(),
+  author_id    uuid not null references public.profiles (id) on delete cascade,
+  title        text not null,
+  body         text not null check (char_length(body) <= 15000),
+  category     text not null check (category in (
+                 'raizes_familia',
+                 'trabalho_oficio',
+                 'viradas_vida',
+                 'amizades_encontros',
+                 'reflexoes_cartas',
+                 'outro_cotidiano'
+               )),
+  era          text not null default '',
+  visibility   text not null default 'public' check (visibility in (
+                 'public',
+                 'family_cited',
+                 'legacy_vault'
+               )),
+  published_at timestamptz not null default now(),
+  locked_at    timestamptz not null default (now() + interval '30 days'),
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now()
+);
+
+create index if not exists stories_author_idx on public.stories (author_id);
+create index if not exists stories_published_idx on public.stories (published_at desc);
+
+-- ---------------------------------------------------------------------------
+-- 4. story_citations — pessoas citadas + fluxo de convite/aprovação (14 dias)
+-- ---------------------------------------------------------------------------
+create table if not exists public.story_citations (
+  id                      uuid primary key default gen_random_uuid(),
+  story_id                uuid not null references public.stories (id) on delete cascade,
+  name                    text not null,
+  anonymized_label        text not null,
+  is_deceased             boolean not null default false,
+  contact_name            text,
+  contact_channel         text not null default 'whatsapp' check (contact_channel in (
+                            'whatsapp', 'email', 'copy'
+                          )),
+  decline_action          text not null default 'anonymize' check (decline_action in (
+                            'anonymize', 'return_for_review'
+                          )),
+  no_contact_available    boolean not null default false,
+  status                  text not null default 'pending' check (status in (
+                            'pending',
+                            'approved',
+                            'declined',
+                            'expired_anonymized',
+                            'anonymized'
+                          )),
+  invite_token            text unique not null default (encode(gen_random_bytes(24), 'hex')),
+  invited_at              timestamptz not null default now(),
+  expires_at              timestamptz not null default (now() + interval '14 days'),
+  responded_at            timestamptz,
+  note_to_author          text,
+  counterpart_profile_id  uuid references public.profiles (id) on delete set null,
+  created_at              timestamptz not null default now()
+);
+
+create index if not exists citations_story_idx on public.story_citations (story_id);
+create index if not exists citations_token_idx on public.story_citations (invite_token);
+
+-- ---------------------------------------------------------------------------
+-- 5. story_layers — camadas: notas do autor + complementos da contraparte
+-- ---------------------------------------------------------------------------
+create table if not exists public.story_layers (
+  id          uuid primary key default gen_random_uuid(),
+  story_id    uuid not null references public.stories (id) on delete cascade,
+  author_id   uuid not null references public.profiles (id) on delete cascade,
+  citation_id uuid references public.story_citations (id) on delete set null,
+  layer_type  text not null check (layer_type in (
+                'author_note',
+                'counterpart_complement'
+              )),
+  body        text not null check (char_length(body) <= 15000),
+  created_at  timestamptz not null default now()
+);
+
+create index if not exists layers_story_idx on public.story_layers (story_id);
+
+-- ===========================================================================
+-- FUNÇÕES AUXILIARES DE ACESSO (security definer)
+-- ===========================================================================
+
+-- Herdeiro de confiança: e-mail do usuário logado bate com algum herdeiro.
+create or replace function public.is_trusted_heir(author uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.heirs h
+    where h.author_id = author
+      and lower(h.email) = lower(coalesce(auth.jwt() ->> 'email', ''))
+  );
+$$;
+
+-- Contraparte aprovada de um relato.
+create or replace function public.is_approved_counterpart(story uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.story_citations c
+    where c.story_id = story
+      and c.counterpart_profile_id = auth.uid()
+      and c.status = 'approved'
+  );
+$$;
+
+-- Cofre de legado liberado? (Passar o bastão manualmente)
+-- OBS.: a regra de "12 meses de inatividade com confirmação do herdeiro"
+-- exige um job agendado; por ora liberamos apenas via pass_the_baton.
+create or replace function public.is_legacy_released(author uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.profiles p
+    where p.id = author
+      and p.pass_the_baton = true
+  );
+$$;
+
+-- Pode o usuário atual LER um relato? (regra central de acesso)
+create or replace function public.can_read_story(s public.stories)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select
+    s.author_id = auth.uid()
+    or s.visibility = 'public'
+    or (s.visibility = 'family_cited'
+        and (public.is_approved_counterpart(s.id) or public.is_trusted_heir(s.author_id)))
+    or (s.visibility = 'legacy_vault'
+        and public.is_trusted_heir(s.author_id)
+        and public.is_legacy_released(s.author_id));
+$$;
+
+-- ===========================================================================
+-- ROW LEVEL SECURITY
+-- ===========================================================================
+
+alter table public.profiles enable row level security;
+alter table public.heirs enable row level security;
+alter table public.stories enable row level security;
+alter table public.story_citations enable row level security;
+alter table public.story_layers enable row level security;
+
+-- ---------------- profiles ----------------
+create policy "profiles: qualquer um pode ler"
+  on public.profiles for select using (true);
+
+create policy "profiles: usuario atualiza o proprio"
+  on public.profiles for update
+  using (auth.uid() = id)
+  with check (auth.uid() = id);
+
+create policy "profiles: usuario insere o proprio"
+  on public.profiles for insert
+  with check (auth.uid() = id);
+
+-- ---------------- heirs ----------------
+create policy "heirs: autor gerencia seus herdeiros"
+  on public.heirs for all
+  using (author_id = auth.uid())
+  with check (author_id = auth.uid());
+
+-- ---------------- stories ----------------
+create policy "stories: leitura conforme regra de acesso"
+  on public.stories for select
+  using (public.can_read_story(stories));
+
+create policy "stories: autor cria relato"
+  on public.stories for insert
+  with check (author_id = auth.uid());
+
+create policy "stories: autor atualiza relato"
+  on public.stories for update
+  using (author_id = auth.uid())
+  with check (author_id = auth.uid());
+
+create policy "stories: autor apaga relato"
+  on public.stories for delete
+  using (author_id = auth.uid());
+
+-- ---------------- story_citations ----------------
+-- Somente o AUTOR do relato lê/gerencia a tabela base (contém invite_token e
+-- nome real). Demais leitores usam a VIEW mascarada story_citations_view.
+create policy "citations: autor gerencia citacoes do proprio relato"
+  on public.story_citations for all
+  using (
+    exists (
+      select 1 from public.stories s
+      where s.id = story_citations.story_id
+        and s.author_id = auth.uid()
+    )
+  )
+  with check (
+    exists (
+      select 1 from public.stories s
+      where s.id = story_citations.story_id
+        and s.author_id = auth.uid()
+    )
+  );
+
+-- ---------------- story_layers ----------------
+create policy "layers: leitura espelha visibilidade do relato"
+  on public.story_layers for select
+  using (
+    exists (
+      select 1 from public.stories s
+      where s.id = story_layers.story_id
+    )
+  );
+
+create policy "layers: autor adiciona nota propria"
+  on public.story_layers for insert
+  with check (
+    author_id = auth.uid()
+    and layer_type = 'author_note'
+    and exists (
+      select 1 from public.stories s
+      where s.id = story_layers.story_id
+        and s.author_id = auth.uid()
+    )
+  );
+
+create policy "layers: contraparte aprovada adiciona complemento"
+  on public.story_layers for insert
+  with check (
+    author_id = auth.uid()
+    and layer_type = 'counterpart_complement'
+    and exists (
+      select 1 from public.story_citations c
+      where c.story_id = story_layers.story_id
+        and c.counterpart_profile_id = auth.uid()
+        and c.status = 'approved'
+    )
+  );
+
+create policy "layers: autor apaga a propria camada"
+  on public.story_layers for delete
+  using (author_id = auth.uid());
+
+-- ===========================================================================
+-- CONGELAMENTO DOS 30 DIAS (trigger impede editar texto após o prazo)
+-- ===========================================================================
+create or replace function public.enforce_story_lock()
+returns trigger
+language plpgsql
+as $$
+begin
+  if old.locked_at <= now()
+     and (new.body is distinct from old.body
+          or new.title is distinct from old.title) then
+    raise exception 'Texto original congelado: o relato é imutável após 30 dias.';
+  end if;
+
+  new.updated_at = now();
+  return new;
+end;
+$$;
+
+drop trigger if exists story_lock_trigger on public.stories;
+create trigger story_lock_trigger
+  before update on public.stories
+  for each row execute function public.enforce_story_lock();
+
+-- ===========================================================================
+-- VIEW PÚBLICA MASCARADA — exibe citados sem vazar nome pendente nem token
+-- ===========================================================================
+-- Leitura permitida apenas quando o relato é legível (can_read_story).
+-- `display_name` mostra o nome real apenas se APROVADO ou para o próprio autor;
+-- nos demais casos mostra o texto anônimo. O invite_token NÃO é exposto.
+drop view if exists public.story_citations_view;
+create or replace view public.story_citations_view as
+select
+  c.id,
+  c.story_id,
+  c.is_deceased,
+  c.contact_channel,
+  c.decline_action,
+  c.no_contact_available,
+  c.status,
+  case
+    when c.status = 'pending' and c.expires_at <= now() then 'expired_anonymized'
+    else c.status
+  end as effective_status,
+  c.invited_at,
+  c.expires_at,
+  c.responded_at,
+  c.note_to_author,
+  c.counterpart_profile_id,
+  c.created_at,
+  case
+    when c.status = 'approved' then c.name
+    when exists (
+      select 1 from public.stories s
+      where s.id = c.story_id and s.author_id = auth.uid()
+    ) then c.name
+    else c.anonymized_label
+  end as display_name
+from public.story_citations c
+where public.can_read_story((select s from public.stories s where s.id = c.story_id));
+
+grant select on public.story_citations_view to anon, authenticated;
+
+-- ===========================================================================
+-- RPC — FLUXO DE CONVITE (contraparte lê e responde via link público)
+-- ===========================================================================
+
+-- Contexto de leitura para a página /convite/:token
+create or replace function public.get_invite_context(p_token text)
+returns table (
+  citation_id        uuid,
+  story_id           uuid,
+  story_title        text,
+  story_body         text,
+  story_category     text,
+  story_era          text,
+  story_visibility   text,
+  author_name        text,
+  citation_name      text,
+  citation_is_deceased boolean,
+  citation_status    text,
+  citation_expires_at timestamptz,
+  citation_decline_action text
+)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select
+    c.id,
+    s.id,
+    s.title,
+    s.body,
+    s.category,
+    s.era,
+    s.visibility,
+    p.display_name,
+    c.name,
+    c.is_deceased,
+    c.status,
+    c.expires_at,
+    c.decline_action
+  from public.story_citations c
+  join public.stories s on s.id = c.story_id
+  join public.profiles p on p.id = s.author_id
+  where c.invite_token = p_token
+    and c.status = 'pending'
+    and c.expires_at > now();
+$$;
+
+-- Resposta da contraparte: approve | decline | request_adjust
+create or replace function public.respond_to_invite(
+  p_token text,
+  p_action text,
+  p_note text default null
+)
+returns public.story_citations
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  c public.story_citations;
+begin
+  select * into c
+  from public.story_citations
+  where invite_token = p_token
+    and status = 'pending'
+    and expires_at > now()
+  for update;
+
+  if not found then
+    raise exception 'Convite não encontrado ou expirado.';
+  end if;
+
+  if p_action = 'approve' then
+    if auth.uid() is null then
+      raise exception 'É necessário entrar para aprovar.';
+    end if;
+    update public.story_citations
+    set status = 'approved',
+        responded_at = now(),
+        counterpart_profile_id = auth.uid()
+    where id = c.id
+    returning * into c;
+
+  elsif p_action = 'decline' then
+    update public.story_citations
+    set status = 'declined',
+        responded_at = now()
+    where id = c.id
+    returning * into c;
+
+  elsif p_action = 'request_adjust' then
+    update public.story_citations
+    set note_to_author = coalesce(p_note, note_to_author),
+        responded_at = now()
+    where id = c.id
+    returning * into c;
+
+  else
+    raise exception 'Ação inválida.';
+  end if;
+
+  return c;
+end;
+$$;
+
+grant execute on function public.get_invite_context(text) to anon, authenticated;
+grant execute on function public.respond_to_invite(text, text, text) to anon, authenticated;
