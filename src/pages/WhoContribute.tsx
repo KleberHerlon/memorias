@@ -7,7 +7,7 @@ import { INVITE_DAYS } from '../lib/constants'
 import { formatDate } from '../lib/dates'
 import { whoInviteMessage } from '../lib/whoShare'
 import { Button, inputClass } from '../components/ui'
-import { WaxSealMark } from '../components/WaxSealMark'
+import { WaxSeal } from '../components/WaxSeal'
 
 const RELATIONSHIPS = ['Amigo(a)', 'Família', 'Companheiro(a)', 'Colega de trabalho']
 
@@ -69,7 +69,7 @@ export function WhoContribute() {
       <div className="mx-auto max-w-2xl">
         <div className="mb-6 text-center">
           <Link to="/" className="inline-flex items-center justify-center gap-2">
-            <WaxSealMark size={30} className="shrink-0" />
+            <WaxSeal size={40} className="shrink-0" />
             <span className="font-serif text-3xl font-semibold">Memórias</span>
           </Link>
           <p className="mt-1 text-sm text-ink-soft">

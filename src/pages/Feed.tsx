@@ -7,7 +7,7 @@ import { CATEGORIES, CATEGORY_LABELS, VISIBILITY_LABELS } from '../lib/constants
 import { formatDate, daysUntil } from '../lib/dates'
 import { Badge, Button, inputClass } from '../components/ui'
 import { WhoInviteComposer } from '../components/WhoInviteComposer'
-import { WaxSealMark } from '../components/WaxSealMark'
+import { WaxSeal } from '../components/WaxSeal'
 import { useAuth } from '../context/AuthContext'
 
 type FeedStory = Story & { profiles: { display_name: string } | null }
@@ -86,7 +86,7 @@ export function Feed() {
           <>
             <div className="mt-5 overflow-hidden rounded-xl border border-brand/25 bg-gradient-to-br from-brand-soft to-paper p-5 sm:p-6">
               <div className="mb-4 flex items-start gap-3">
-                <WaxSealMark size={30} className="mt-0.5 shrink-0" />
+                <WaxSeal size={40} className="mt-0.5 shrink-0" />
                 <div>
                   <p className="text-xs font-medium uppercase tracking-widest text-brand">
                     Quem sou eu

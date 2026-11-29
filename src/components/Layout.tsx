@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet } from 'react-router-dom'
 import { LogOut } from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import { WaxSealMark } from './WaxSealMark'
+import { WaxSeal } from './WaxSeal'
 import { useAuth } from '../context/AuthContext'
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
@@ -30,9 +30,9 @@ export function Layout() {
   return (
     <div className="min-h-screen bg-paper text-ink">
       <header className="sticky top-0 z-20 border-b border-line bg-paper/90 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-3xl items-center justify-between gap-2 px-3 sm:px-4">
+        <div className="mx-auto flex h-14 max-w-4xl items-center justify-between gap-2 px-3 sm:px-4">
           <Link to="/" className="flex shrink-0 items-center gap-2">
-            <WaxSealMark size={26} className="shrink-0" />
+            <WaxSeal size={32} className="shrink-0" />
             <span className="font-serif text-xl font-semibold tracking-tight sm:text-2xl">
               Memórias
             </span>
@@ -77,11 +77,11 @@ export function Layout() {
           </nav>
         </div>
       </header>
-      <main className="mx-auto max-w-3xl px-4 py-8">
+      <main className="mx-auto max-w-4xl px-4 py-8">
         <Outlet />
       </main>
       <footer className="border-t border-line py-8 text-center text-sm text-ink-soft">
-        <WaxSealMark size={22} className="mx-auto mb-3" />
+        <WaxSeal size={32} className="mx-auto mb-3" />
         <p>Memórias — um acervo de vida, não uma rede social.</p>
         <Link
           to="/sobre"
