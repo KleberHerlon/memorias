@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { AuthProvider } from './context/AuthContext'
+import { getAppBasePath } from './lib/basePath'
 import { Layout } from './components/Layout'
 import { Feed } from './pages/Feed'
 import { StoryRead } from './pages/StoryRead'
@@ -12,7 +13,7 @@ import { Sobre } from './pages/Sobre'
 import { WhoAmI } from './pages/WhoAmI'
 import { WhoContribute } from './pages/WhoContribute'
 
-const basename = import.meta.env.BASE_URL.replace(/\/+$/, '') || '/'
+const basename = getAppBasePath().replace(/\/+$/, '') || '/'
 
 function ScrollToTop() {
   const { pathname } = useLocation()

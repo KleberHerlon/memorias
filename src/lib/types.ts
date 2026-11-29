@@ -1,5 +1,9 @@
 export type Visibility = 'public' | 'family_cited' | 'legacy_vault'
 
+export type PhotoVisibility = 'story' | 'author_cited'
+
+export type PhotoBucket = 'story-photos-public' | 'story-photos-private'
+
 export type CategoryId =
   | 'raizes_familia'
   | 'trabalho_oficio'
@@ -45,6 +49,10 @@ export interface Story {
   category: CategoryId
   era: string
   visibility: Visibility
+  photo_bucket: PhotoBucket | null
+  photo_path: string | null
+  photo_visibility: PhotoVisibility
+  photo_caption: string
   published_at: string
   locked_at: string
   created_at: string

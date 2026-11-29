@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { BookOpen, Feather, Plus, X } from 'lucide-react'
+import { BookOpen, Feather, Lock, Plus, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import type { Story, Visibility } from '../lib/types'
 import { CATEGORIES, CATEGORY_LABELS, VISIBILITY_LABELS } from '../lib/constants'
@@ -263,29 +263,63 @@ export function Feed() {
           {visible.map((s) => {
             const left = daysUntil(s.locked_at)
             const frozen = left !== null && left <= 0
+            const publicThumbUrl =
+              s.photo_bucket === 'story-photos-public' &&
+              s.photo_path &&
+              s.photo_visibility !== 'author_cited'
+                ? supabase.storage
+                    .from('story-photos-public')
+                    .getPublicUrl(s.photo_path).data.publicUrl
+                : null
+            const showPrivatePhotoBadge = Boolean(
+              s.photo_path &&
+                s.photo_bucket === 'story-photos-private' &&
+                user?.id === s.author_id,
+            )
             return (
               <li key={s.id}>
                 <Link
                   to={`/relato/${s.id}`}
                   className="block rounded-xl border border-line bg-surface p-5 shadow-[0_1px_3px_rgba(30,36,43,0.04)] transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
                 >
-                  <div className="mb-2.5 flex flex-wrap items-center gap-2">
-                    <Badge tone="brand">{CATEGORY_LABELS[s.category]}</Badge>
-                    {s.era && <Badge>{s.era}</Badge>}
-                    <Badge tone="sage">
-                      <VisibilityIcon visibility={s.visibility} />
-                      {VISIBILITY_LABELS[s.visibility]}
-                    </Badge>
-                    <span className="font-sans text-xs text-ink-soft">
-                      ~{readingMinutes(s.body)} min de leitura
-                    </span>
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="min-w-0 flex-1">
+                      <div className="mb-2.5 flex flex-wrap items-center gap-2">
+                        <Badge tone="brand">
+                          {CATEGORY_LABELS[s.category]}
+                        </Badge>
+                        {s.era && <Badge>{s.era}</Badge>}
+                        <Badge tone="sage">
+                          <VisibilityIcon visibility={s.visibility} />
+                          {VISIBILITY_LABELS[s.visibility]}
+                        </Badge>
+                        {showPrivatePhotoBadge && (
+                          <Badge tone="warn">
+                            <Lock className="h-3 w-3" /> Foto particular
+                          </Badge>
+                        )}
+                        <span className="font-sans text-xs text-ink-soft">
+                          ~{readingMinutes(s.body)} min de leitura
+                        </span>
+                      </div>
+                      <h2 className="font-serif text-xl font-semibold leading-snug text-ink">
+                        {s.title}
+                      </h2>
+                      <p className="mt-1.5 line-clamp-3 leading-relaxed text-ink-soft">
+                        {s.body}
+                      </p>
+                    </div>
+                    {publicThumbUrl && (
+                      <img
+                        src={publicThumbUrl}
+                        alt={
+                          s.photo_caption || `Foto da memória: ${s.title}`
+                        }
+                        loading="lazy"
+                        className="h-16 w-16 shrink-0 rounded-lg border border-line object-cover sm:h-20 sm:w-20"
+                      />
+                    )}
                   </div>
-                  <h2 className="font-serif text-xl font-semibold leading-snug text-ink">
-                    {s.title}
-                  </h2>
-                  <p className="mt-1.5 line-clamp-3 leading-relaxed text-ink-soft">
-                    {s.body}
-                  </p>
                   <div className="mt-3.5 flex flex-wrap items-center gap-x-2 gap-y-1 font-sans text-xs text-ink-soft">
                     <span>{s.profiles?.display_name || 'Anônimo'}</span>
                     <span aria-hidden="true">·</span>

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { getAppBasePath } from '../lib/basePath'
 import { Button, Field, inputClass } from '../components/ui'
 import { WaxSeal } from '../components/WaxSeal'
 
@@ -26,7 +27,7 @@ export function Auth() {
     setNotice('')
 
     if (mode === 'signup') {
-      const base = import.meta.env.BASE_URL.replace(/\/+$/, '')
+      const base = getAppBasePath().replace(/\/+$/, '')
       const emailRedirectTo = `${window.location.origin}${base}${next}`
       const { data, error: err } = await supabase.auth.signUp({
         email,

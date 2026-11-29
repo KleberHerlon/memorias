@@ -34,6 +34,7 @@ import type { CitationDraft } from '../components/CitationForm'
 import { CitationShareButtons } from '../components/CitationShare'
 import { WaxSeal } from '../components/WaxSeal'
 import { useAuth } from '../context/AuthContext'
+import { resolveStoryPhotoUrl } from '../lib/photos'
 import { copyText, sendInviteEmail } from '../lib/share'
 
 type LayerWithAuthor = StoryLayer & { profiles: { display_name: string } | null }
@@ -150,6 +151,45 @@ export function StoryRead() {
   }
 
   const loading = Boolean(id) && loadedId !== id
+  const isAuthor = Boolean(story && story.author_id === user?.id)
+  const approvedForMe =
+    Boolean(user) &&
+    citations.some(
+      (c) => c.status === 'approved' && c.counterpart_profile_id === user!.id,
+    )
+  const photoAccessGranted = Boolean(
+    story?.photo_bucket &&
+      story?.photo_path &&
+      (story.photo_visibility !== 'author_cited' || isAuthor || approvedForMe),
+  )
+  const photoResolutionKey = photoAccessGranted
+    ? `${story!.id}:${story!.photo_bucket}:${story!.photo_path}:${user?.id ?? 'anon'}`
+    : null
+
+  const [resolvedPhoto, setResolvedPhoto] = useState<{
+    key: string
+    url: string | null
+  } | null>(null)
+
+  useEffect(() => {
+    if (!photoResolutionKey || !story?.photo_bucket || !story?.photo_path) {
+      return
+    }
+    let cancelled = false
+    resolveStoryPhotoUrl(story.photo_bucket, story.photo_path).then((url) => {
+      if (!cancelled) {
+        setResolvedPhoto({ key: photoResolutionKey, url })
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [photoResolutionKey, story?.photo_bucket, story?.photo_path])
+
+  const photoUrl =
+    photoResolutionKey && resolvedPhoto?.key === photoResolutionKey
+      ? resolvedPhoto.url
+      : null
 
   if (loading) {
     return <p className="font-sans text-sm text-ink-soft">Carregando relato…</p>
@@ -169,14 +209,8 @@ export function StoryRead() {
     )
   }
 
-  const isAuthor = story.author_id === user?.id
   const left = daysUntil(story.locked_at)
   const frozen = left !== null && left <= 0
-  const approvedForMe =
-    Boolean(user) &&
-    citations.some(
-      (c) => c.status === 'approved' && c.counterpart_profile_id === user!.id,
-    )
   const directPublicCitations = citations.filter((c) => !c.layer_id)
   const directAuthorCitations = authorCitations.filter((c) => !c.layer_id)
 
@@ -284,6 +318,32 @@ export function StoryRead() {
       </header>
 
       <div className="print-clean rounded-xl border border-line bg-surface p-5 shadow-[0_1px_3px_rgba(30,36,43,0.04)] sm:p-8">
+        {photoAccessGranted && photoUrl && (
+          <figure className="mx-auto mb-6 max-w-[65ch]">
+            <div className="overflow-hidden rounded-xl border border-line/80 bg-paper-warm/40">
+              <img
+                src={photoUrl}
+                alt={
+                  story.photo_caption || `Fotografia da memória: ${story.title}`
+                }
+                loading="lazy"
+                className="max-h-[30rem] w-full object-contain"
+              />
+            </div>
+            {(story.photo_caption ||
+              story.photo_visibility === 'author_cited') && (
+              <figcaption className="mt-2.5 flex flex-wrap items-center justify-between gap-2 font-sans text-xs leading-relaxed text-ink-soft">
+                {story.photo_caption && <span>{story.photo_caption}</span>}
+                {story.photo_visibility === 'author_cited' && (
+                  <Badge tone="warn">
+                    <Lock className="h-3 w-3" /> Foto particular (autor e
+                    citados)
+                  </Badge>
+                )}
+              </figcaption>
+            )}
+          </figure>
+        )}
         <div
           className={`prose-reading mx-auto ${largeText ? 'prose-reading-lg' : ''}`}
         >

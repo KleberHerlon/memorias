@@ -1,8 +1,10 @@
 import { supabase } from './supabase'
 import { formatDateLong } from './dates'
 
+import { getAppBasePath } from './basePath'
+
 export function inviteUrl(token: string): string {
-  const base = import.meta.env.BASE_URL
+  const base = getAppBasePath()
   return `${window.location.origin}${base}convite/${token}`
 }
 

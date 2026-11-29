@@ -1,8 +1,32 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Plus, Send, Sparkles } from 'lucide-react'
+import {
+  Camera,
+  Lock,
+  Plus,
+  Send,
+  Sparkles,
+  Trash2,
+} from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import type { CategoryId, StoryCitation, Visibility } from '../lib/types'
+import type {
+  CategoryId,
+  PhotoBucket,
+  PhotoVisibility,
+  StoryCitation,
+  Visibility,
+} from '../lib/types'
+import {
+  ACCEPTED_PHOTO_MIME_TYPES,
+  choosePhotoBucket,
+  compressPhotoToWebP,
+  deleteStoryPhoto,
+  formatPhotoBytes,
+  relocateStoryPhotoIfNeeded,
+  resolveStoryPhotoUrl,
+  uploadStoryPhoto,
+  type CompressedPhoto,
+} from '../lib/photos'
 import {
   CATEGORIES,
   FREEZE_DAYS,
@@ -127,6 +151,7 @@ function StoryWriteInner({
   const isEdit = Boolean(id)
   const draftKey = `memorias:story-draft:${userId}`
   const bodyRef = useRef<HTMLTextAreaElement>(null)
+  const photoInputRef = useRef<HTMLInputElement>(null)
 
   const [initialDraft] = useState<LocalStoryDraft | null>(() =>
     isEdit ? null : readLocalDraft(draftKey),
@@ -144,12 +169,29 @@ function StoryWriteInner({
   const [draftSavedAt, setDraftSavedAt] = useState<string>(
     () => initialDraft?.savedAt ?? '',
   )
+  const [photoBucket, setPhotoBucket] = useState<PhotoBucket | null>(null)
+  const [photoPath, setPhotoPath] = useState<string | null>(null)
+  const [existingPhotoUrl, setExistingPhotoUrl] = useState<string | null>(null)
+  const [pendingPhoto, setPendingPhoto] = useState<CompressedPhoto | null>(null)
+  const [photoRemoved, setPhotoRemoved] = useState(false)
+  const [photoVisibility, setPhotoVisibility] =
+    useState<PhotoVisibility>('story')
+  const [photoCaption, setPhotoCaption] = useState('')
+  const [processingPhoto, setProcessingPhoto] = useState(false)
+  const [photoError, setPhotoError] = useState('')
   const [drafts, setDrafts] = useState<CitationDraft[]>([])
   const [existing, setExisting] = useState<StoryCitation[]>([])
   const [lockedAt, setLockedAt] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(isEdit)
+
+  useEffect(() => {
+    const preview = pendingPhoto?.previewUrl
+    return () => {
+      if (preview) URL.revokeObjectURL(preview)
+    }
+  }, [pendingPhoto])
 
   useEffect(() => {
     if (!isEdit || !id) return
@@ -171,6 +213,17 @@ function StoryWriteInner({
         setEra(s.era)
         setVisibility(s.visibility)
         setLockedAt(s.locked_at)
+        setPhotoBucket(s.photo_bucket ?? null)
+        setPhotoPath(s.photo_path ?? null)
+        setPhotoVisibility(s.photo_visibility ?? 'story')
+        setPhotoCaption(s.photo_caption ?? '')
+        if (s.photo_bucket && s.photo_path) {
+          resolveStoryPhotoUrl(s.photo_bucket, s.photo_path).then((url) => {
+            if (!cancelled) setExistingPhotoUrl(url)
+          })
+        } else {
+          setExistingPhotoUrl(null)
+        }
       }
       setExisting((cRes.data as StoryCitation[]) ?? [])
       setLoading(false)
@@ -254,9 +307,45 @@ function StoryWriteInner({
     setDrafts((d) => d.filter((_, idx) => idx !== i))
   }
 
+  async function handlePhotoSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    if (frozen) return
+
+    setPhotoError('')
+    setProcessingPhoto(true)
+    try {
+      const compressed = await compressPhotoToWebP(file)
+      setPendingPhoto(compressed)
+      setPhotoRemoved(false)
+    } catch (err) {
+      setPhotoError(
+        err instanceof Error ? err.message : 'Não foi possível carregar a foto.',
+      )
+    } finally {
+      setProcessingPhoto(false)
+    }
+  }
+
+  function removeSelectedPhoto() {
+    if (frozen && Boolean(photoPath)) return
+    setPendingPhoto(null)
+    if (photoPath) {
+      setPhotoRemoved(true)
+      setExistingPhotoUrl(null)
+    }
+    setPhotoCaption('')
+    setPhotoError('')
+  }
+
   async function save() {
     if (!title.trim() || !body.trim()) {
       setError('Preencha ao menos título e texto.')
+      return
+    }
+    if (processingPhoto) {
+      setError('Aguarde a otimização da foto terminar antes de publicar.')
       return
     }
     const citations = drafts.filter((d) => d.name.trim())
@@ -269,12 +358,66 @@ function StoryWriteInner({
     setSaving(true)
     setError('')
 
+    let nextPhotoBucket: PhotoBucket | null = photoBucket
+    let nextPhotoPath: string | null = photoPath
+    let cleanupOldPhoto: { bucket: PhotoBucket; path: string } | null = null
+    let rollbackNewPhoto: { bucket: PhotoBucket; path: string } | null = null
+
+    try {
+      if (pendingPhoto && !frozen) {
+        const uploaded = await uploadStoryPhoto({
+          userId,
+          storyVisibility: visibility,
+          photoVisibility,
+          fileBlob: pendingPhoto.blob,
+          contentType: pendingPhoto.contentType,
+        })
+        rollbackNewPhoto = uploaded
+        if (photoBucket && photoPath) {
+          cleanupOldPhoto = { bucket: photoBucket, path: photoPath }
+        }
+        nextPhotoBucket = uploaded.bucket
+        nextPhotoPath = uploaded.path
+      } else if (photoRemoved && !frozen && photoBucket && photoPath) {
+        cleanupOldPhoto = { bucket: photoBucket, path: photoPath }
+        nextPhotoBucket = null
+        nextPhotoPath = null
+      } else if (nextPhotoBucket && nextPhotoPath) {
+        const desiredBucket = choosePhotoBucket(visibility, photoVisibility)
+        if (desiredBucket !== nextPhotoBucket) {
+          const relocated = await relocateStoryPhotoIfNeeded({
+            currentBucket: nextPhotoBucket,
+            currentPath: nextPhotoPath,
+            targetBucket: desiredBucket,
+            deleteSource: false,
+          })
+          cleanupOldPhoto = { bucket: nextPhotoBucket, path: nextPhotoPath }
+          rollbackNewPhoto = relocated
+          nextPhotoBucket = relocated.bucket
+          nextPhotoPath = relocated.path
+        }
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível preparar a fotografia.',
+      )
+      setSaving(false)
+      return
+    }
+
+    const hasPhoto = Boolean(nextPhotoBucket && nextPhotoPath)
     const payload = {
       title: title.trim(),
       body: body.trim(),
       category,
       era: era.trim(),
       visibility,
+      photo_bucket: nextPhotoBucket,
+      photo_path: nextPhotoPath,
+      photo_visibility: photoVisibility,
+      photo_caption: hasPhoto ? photoCaption.trim() : '',
       author_id: userId,
     }
 
@@ -286,6 +429,9 @@ function StoryWriteInner({
         .update(payload)
         .eq('id', id)
       if (err) {
+        if (rollbackNewPhoto) {
+          await deleteStoryPhoto(rollbackNewPhoto.bucket, rollbackNewPhoto.path)
+        }
         setError(err.message)
         setSaving(false)
         return
@@ -298,11 +444,18 @@ function StoryWriteInner({
         .select()
         .single()
       if (err) {
+        if (rollbackNewPhoto) {
+          await deleteStoryPhoto(rollbackNewPhoto.bucket, rollbackNewPhoto.path)
+        }
         setError(err.message)
         setSaving(false)
         return
       }
       targetStoryId = data.id
+    }
+
+    if (cleanupOldPhoto) {
+      await deleteStoryPhoto(cleanupOldPhoto.bucket, cleanupOldPhoto.path)
     }
 
     if (citations.length > 0 && targetStoryId) {
@@ -463,6 +616,201 @@ function StoryWriteInner({
             />
           </Field>
         </div>
+
+        <Field
+          label="Fotografia da memória (opcional)"
+          hint="Comprimida automaticamente no seu navegador para manter o acervo leve e gratuito. Você escolhe se ela acompanha o relato ou fica restrita a você e aos citados aprovados."
+        >
+          <input
+            ref={photoInputRef}
+            type="file"
+            accept={ACCEPTED_PHOTO_MIME_TYPES}
+            onChange={handlePhotoSelect}
+            disabled={frozen}
+            className="sr-only"
+          />
+
+          {(() => {
+            const activePreviewUrl =
+              pendingPhoto?.previewUrl ??
+              (!photoRemoved ? existingPhotoUrl : null)
+            const hasActivePhoto = Boolean(
+              activePreviewUrl || (!photoRemoved && photoPath),
+            )
+            const photoFrozen = frozen && Boolean(photoPath)
+
+            return (
+              <div className="space-y-3">
+                {!hasActivePhoto ? (
+                  <div className="rounded-lg border border-dashed border-line bg-paper-warm/40 p-4">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                      <p className="font-sans text-xs leading-relaxed text-ink-soft">
+                        {frozen
+                          ? 'Relato congelado após 30 dias — não é possível anexar nova foto ao texto original.'
+                          : 'Adicione uma fotografia antiga ou atual para acompanhar esta lembrança (JPG, PNG ou WebP).'}
+                      </p>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={() => photoInputRef.current?.click()}
+                        disabled={frozen || processingPhoto}
+                        className="shrink-0"
+                      >
+                        <Camera className="h-4 w-4" />
+                        {processingPhoto
+                          ? 'Otimizando foto…'
+                          : 'Escolher foto'}
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-3 rounded-lg border border-line bg-paper-warm/30 p-3.5">
+                    {activePreviewUrl ? (
+                      <img
+                        src={activePreviewUrl}
+                        alt={
+                          photoCaption.trim() ||
+                          'Pré-visualização da foto da memória'
+                        }
+                        className="max-h-72 w-full rounded-lg border border-line/80 bg-surface object-contain"
+                      />
+                    ) : (
+                      <div className="rounded-lg border border-line bg-surface p-4 text-center font-sans text-xs text-ink-soft">
+                        Carregando visualização da foto salva…
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="font-sans text-xs text-ink-soft">
+                        {pendingPhoto ? (
+                          <span>
+                            Otimizada:{' '}
+                            <strong className="font-medium text-ink">
+                              {formatPhotoBytes(pendingPhoto.compressedBytes)}
+                            </strong>{' '}
+                            (antes {formatPhotoBytes(pendingPhoto.originalBytes)}
+                            )
+                          </span>
+                        ) : photoFrozen ? (
+                          <span className="inline-flex items-center gap-1 text-warn-ink">
+                            <Lock className="h-3.5 w-3.5" /> Foto original
+                            congelada após 30 dias.
+                          </span>
+                        ) : (
+                          <span>Foto salva na memória.</span>
+                        )}
+                      </div>
+
+                      {!frozen && (
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            onClick={() => photoInputRef.current?.click()}
+                            disabled={processingPhoto}
+                          >
+                            <Camera className="h-4 w-4" />
+                            {processingPhoto ? 'Otimizando…' : 'Trocar foto'}
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            onClick={removeSelectedPhoto}
+                          >
+                            <Trash2 className="h-4 w-4" /> Remover foto
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block font-sans text-xs font-medium text-ink-soft">
+                        Legenda da foto (opcional)
+                      </label>
+                      <input
+                        className={inputClass}
+                        maxLength={280}
+                        disabled={photoFrozen}
+                        value={photoCaption}
+                        onChange={(e) => setPhotoCaption(e.target.value)}
+                        placeholder="Ex.: Domingo na varanda da vovó, em 1998"
+                      />
+                    </div>
+
+                    <div>
+                      <span className="mb-1.5 block font-sans text-xs font-medium text-ink-soft">
+                        Quem pode ver esta foto?
+                      </span>
+                      <div className="space-y-2">
+                        <label
+                          className={`flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors ${
+                            photoVisibility === 'story'
+                              ? 'border-brand bg-brand-soft/50'
+                              : 'border-line bg-surface hover:border-brand/35'
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="photoVisibility"
+                            checked={photoVisibility === 'story'}
+                            onChange={() => setPhotoVisibility('story')}
+                            className="mt-1 h-5 w-5 shrink-0 accent-brand"
+                          />
+                          <span className="min-w-0 font-sans">
+                            <span className="block text-sm font-medium text-ink">
+                              Acompanha a privacidade do relato
+                            </span>
+                            <span className="block text-xs leading-relaxed text-ink-soft">
+                              {visibility === 'public'
+                                ? 'Visível para todos junto com este relato público no acervo.'
+                                : 'Restrita às mesmas pessoas autorizadas a ler este relato.'}
+                            </span>
+                          </span>
+                        </label>
+
+                        <label
+                          className={`flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors ${
+                            photoVisibility === 'author_cited'
+                              ? 'border-brand bg-brand-soft/50'
+                              : 'border-line bg-surface hover:border-brand/35'
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="photoVisibility"
+                            checked={photoVisibility === 'author_cited'}
+                            onChange={() => setPhotoVisibility('author_cited')}
+                            className="mt-1 h-5 w-5 shrink-0 accent-brand"
+                          />
+                          <Lock className="mt-1 h-4 w-4 shrink-0 text-warn-ink" />
+                          <span className="min-w-0 font-sans">
+                            <span className="block text-sm font-medium text-ink">
+                              Particular (só você e citados aprovados)
+                            </span>
+                            <span className="block text-xs leading-relaxed text-ink-soft">
+                              Mesmo se o texto for público, a fotografia fica
+                              protegida apenas para você e para quem você citou e
+                              aprovou.
+                            </span>
+                          </span>
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {photoError && (
+                  <p
+                    role="alert"
+                    className="rounded-lg border border-warn/30 bg-warn-soft px-3 py-2 font-sans text-xs text-warn-ink"
+                  >
+                    {photoError}
+                  </p>
+                )}
+              </div>
+            )
+          })()}
+        </Field>
 
         <Field label="Privacidade">
           <div className="space-y-2">

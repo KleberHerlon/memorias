@@ -1,8 +1,10 @@
 import { formatDateLong } from './dates'
 import type { WhoTone } from './types'
 
+import { getAppBasePath } from './basePath'
+
 export function whoInviteUrl(token: string): string {
-  const base = import.meta.env.BASE_URL
+  const base = getAppBasePath()
   return `${window.location.origin}${base}quem-sou-eu/${token}`
 }
 
