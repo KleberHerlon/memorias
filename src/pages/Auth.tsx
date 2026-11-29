@@ -58,6 +58,13 @@ export function Auth() {
 
   return (
     <div className="mx-auto max-w-md">
+      <p className="mb-2 text-center text-sm font-medium uppercase tracking-widest text-brand">
+        Memórias
+      </p>
+      <p className="mb-4 text-center font-serif text-lg leading-snug text-ink-soft">
+        A nossa história está espalhada na memória de muita gente. Aqui é o lugar
+        de juntar cada pedaço.
+      </p>
       <h1 className="mb-1 text-center font-serif text-2xl font-semibold">
         {mode === 'signin' ? 'Entrar' : 'Criar conta'}
       </h1>

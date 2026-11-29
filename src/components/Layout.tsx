@@ -27,6 +27,10 @@ export function Layout() {
                   <span className="sm:hidden">Novo</span>
                   <span className="hidden sm:inline">+ Novo relato</span>
                 </NavLink>
+                <NavLink to="/quem-sou-eu" className={navLinkClass}>
+                  <span className="sm:hidden">Eu</span>
+                  <span className="hidden sm:inline">Quem sou eu</span>
+                </NavLink>
                 <NavLink to="/perfil" className={navLinkClass}>
                   <span className="block max-w-24 truncate">
                     {profile?.display_name || 'Perfil'}

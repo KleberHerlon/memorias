@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { KeyRound, Shield, Trash2, UserPlus } from 'lucide-react'
+import { Feather, KeyRound, Shield, Trash2, UserPlus } from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import type { Heir } from '../lib/types'
+import type { Heir, WhoContribution } from '../lib/types'
+import { formatDate } from '../lib/dates'
 import { Button, Field, inputClass } from '../components/ui'
 import { useAuth } from '../context/AuthContext'
 
@@ -16,6 +17,7 @@ export function Profile() {
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
+  const [aboutMe, setAboutMe] = useState<WhoContribution[]>([])
 
   useEffect(() => {
     if (profile) {
@@ -32,6 +34,17 @@ export function Profile() {
       .eq('author_id', user.id)
       .order('created_at', { ascending: true })
       .then(({ data }) => setHeirs((data as Heir[]) ?? []))
+  }, [user])
+
+  useEffect(() => {
+    if (!user) return
+    supabase
+      .from('who_contributions')
+      .select('*')
+      .eq('owner_id', user.id)
+      .eq('status', 'approved')
+      .order('created_at', { ascending: false })
+      .then(({ data }) => setAboutMe((data as WhoContribution[]) ?? []))
   }, [user])
 
   if (!user) {
@@ -98,6 +111,23 @@ export function Profile() {
           Sua linha do tempo pessoal e os guardiões do seu legado.
         </p>
       </header>
+
+      <section className="rounded-lg border border-brand/20 bg-brand-soft/50 p-5">
+        <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="font-serif text-lg font-semibold">Quem sou eu</h2>
+            <p className="text-sm text-ink-soft">
+              Convide quem fez parte da sua caminhada a escrever uma memória sobre
+              você.
+            </p>
+          </div>
+          <Link to="/quem-sou-eu">
+            <Button>
+              <Feather className="h-4 w-4" /> Compartilhe sua memória sobre mim
+            </Button>
+          </Link>
+        </div>
+      </section>
 
       <section className="rounded-lg border border-line bg-surface p-5">
         <h2 className="mb-4 font-serif text-lg font-semibold">Seus dados</h2>
@@ -211,6 +241,28 @@ export function Profile() {
             <UserPlus className="h-4 w-4" /> Adicionar herdeiro
           </Button>
         </form>
+      </section>
+
+      <section className="rounded-lg border border-line bg-surface p-5">
+        <h2 className="mb-4 font-serif text-lg font-semibold">
+          Sobre você, contado por outros
+        </h2>
+        {aboutMe.length === 0 ? (
+          <p className="rounded-md border border-dashed border-line p-4 text-sm text-ink-soft">
+            As memórias que você aprovar em "Quem sou eu" aparecem aqui.
+          </p>
+        ) : (
+          <ul className="space-y-3">
+            {aboutMe.map((c) => (
+              <li key={c.id} className="rounded-lg border border-line bg-paper/50 p-4">
+                <p className="whitespace-pre-wrap text-ink">{c.body}</p>
+                <p className="mt-2 text-xs text-ink-soft">
+                  {c.guest_name || 'Anônimo'} · {formatDate(c.created_at)}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
     </div>
   )

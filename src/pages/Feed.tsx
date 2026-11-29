@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { BookOpen, Plus } from 'lucide-react'
+import { BookOpen, Feather, Plus } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import type { Story, Visibility } from '../lib/types'
 import { CATEGORIES, CATEGORY_LABELS, VISIBILITY_LABELS } from '../lib/constants'
@@ -57,18 +57,30 @@ export function Feed() {
         <p className="mb-1 text-sm font-medium uppercase tracking-widest text-brand">
           Acervo de vida
         </p>
-        <h1 className="font-serif text-3xl font-semibold leading-tight">
-          Memórias reais, herdadas por quem importa.
+        <h1 className="max-w-2xl font-serif text-3xl font-semibold leading-tight">
+          A nossa história está espalhada na memória de muita gente. Aqui é o
+          lugar de juntar cada pedaço.
         </h1>
-        <p className="mt-2 max-w-xl text-ink-soft">
-          Histórias de vida escritas por pessoas — sem likes, sem seguidores, sem
-          algoritmo. Apenas o ser humano por trás da vida.
+        <p className="mt-3 max-w-xl text-ink-soft">
+          Escreva suas lembranças e convide quem esteve lá para compartilhar o
+          que ficou guardado — sem algoritmos, curtidas ou pressa.
         </p>
-        {user && (
-          <Link to="/novo">
-            <Button className="mt-4">
-              <Plus className="h-4 w-4" /> Novo relato
-            </Button>
+        {user ? (
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Link to="/novo">
+              <Button>
+                <Plus className="h-4 w-4" /> Novo relato
+              </Button>
+            </Link>
+            <Link to="/quem-sou-eu">
+              <Button variant="secondary">
+                <Feather className="h-4 w-4" /> Compartilhe sua memória sobre mim
+              </Button>
+            </Link>
+          </div>
+        ) : (
+          <Link to="/entrar">
+            <Button className="mt-4">Entrar / criar conta</Button>
           </Link>
         )}
       </header>

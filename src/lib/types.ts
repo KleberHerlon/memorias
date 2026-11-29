@@ -117,3 +117,42 @@ export interface InviteContext {
   citation_expires_at: string
   citation_decline_action: DeclineAction
 }
+
+export type WhoTone = 'affective' | 'story' | 'direct'
+export type WhoChannel = 'whatsapp' | 'email' | 'copy' | 'social'
+export type WhoInviteStatus = 'pending' | 'submitted' | 'expired'
+export type WhoContributionStatus = 'pending' | 'approved' | 'archived'
+
+export interface WhoInvite {
+  id: string
+  owner_id: string
+  guest_name: string | null
+  guest_email: string | null
+  channel: WhoChannel
+  tone: WhoTone
+  message: string
+  invite_token: string
+  status: WhoInviteStatus
+  created_at: string
+  expires_at: string
+  responded_at: string | null
+}
+
+export interface WhoContribution {
+  id: string
+  invite_id: string
+  owner_id: string
+  guest_name: string | null
+  body: string
+  status: WhoContributionStatus
+  created_at: string
+}
+
+export interface WhoInviteContext {
+  invite_id: string
+  owner_name: string
+  guest_name: string | null
+  tone: WhoTone
+  message: string
+  expires_at: string
+}
