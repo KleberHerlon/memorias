@@ -143,6 +143,8 @@ export interface WhoContribution {
   invite_id: string
   owner_id: string
   guest_name: string | null
+  relationship: string | null
+  context_note: string | null
   body: string
   status: WhoContributionStatus
   created_at: string

@@ -257,7 +257,11 @@ export function Profile() {
               <li key={c.id} className="rounded-lg border border-line bg-paper/50 p-4">
                 <p className="whitespace-pre-wrap text-ink">{c.body}</p>
                 <p className="mt-2 text-xs text-ink-soft">
-                  {c.guest_name || 'Anônimo'} · {formatDate(c.created_at)}
+                  {c.guest_name || 'Anônimo'}
+                  {c.relationship && ` — ${c.relationship}`}
+                  {c.context_note && ` • ${c.context_note}`}
+                  {' · '}
+                  {formatDate(c.created_at)}
                 </p>
               </li>
             ))}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Check, Feather, Shield } from 'lucide-react'
 import { supabase } from '../lib/supabase'
@@ -7,6 +7,8 @@ import { INVITE_DAYS } from '../lib/constants'
 import { formatDate } from '../lib/dates'
 import { whoInviteMessage } from '../lib/whoShare'
 import { Button, inputClass } from '../components/ui'
+
+const RELATIONSHIPS = ['Amigo(a)', 'Família', 'Companheiro(a)', 'Colega de trabalho']
 
 const PROMPTS = [
   'Como vocês se conheceram?',
@@ -23,10 +25,13 @@ export function WhoContribute() {
   const [loading, setLoading] = useState(true)
   const [missing, setMissing] = useState(false)
   const [guestName, setGuestName] = useState('')
+  const [relationship, setRelationship] = useState('')
+  const [contextNote, setContextNote] = useState('')
   const [body, setBody] = useState('')
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
   const [error, setError] = useState('')
+  const relationshipRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     if (!token) return
@@ -47,6 +52,8 @@ export function WhoContribute() {
       p_token: token,
       p_body: body.trim(),
       p_guest_name: guestName.trim() || null,
+      p_relationship: relationship.trim() || null,
+      p_context_note: contextNote.trim() || null,
     })
     setBusy(false)
     if (err) {
@@ -115,6 +122,57 @@ export function WhoContribute() {
                 className={inputClass}
                 placeholder="Como você quer ser identificado(a)"
               />
+
+              <div className="mt-4">
+                <span className="mb-1 block text-sm font-medium text-ink">
+                  Vínculo com {ctx.owner_name}
+                </span>
+                <div className="mb-2 flex flex-wrap gap-2">
+                  {RELATIONSHIPS.map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      onClick={() => setRelationship(r)}
+                      className={`rounded-full border px-3 py-1 text-xs transition-colors ${
+                        relationship === r
+                          ? 'border-brand bg-brand-soft text-brand'
+                          : 'border-line bg-paper text-ink-soft hover:bg-brand-soft hover:text-brand'
+                      }`}
+                    >
+                      {r}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRelationship('')
+                      relationshipRef.current?.focus()
+                    }}
+                    className="rounded-full border border-line bg-paper px-3 py-1 text-xs text-ink-soft transition-colors hover:bg-brand-soft hover:text-brand"
+                  >
+                    Outro / livre
+                  </button>
+                </div>
+                <input
+                  ref={relationshipRef}
+                  value={relationship}
+                  onChange={(e) => setRelationship(e.target.value)}
+                  className={inputClass}
+                  placeholder="Ex.: Irmão, Ex-chefe, Amigo de infância…"
+                />
+              </div>
+
+              <div className="mt-4">
+                <span className="mb-1 block text-sm font-medium text-ink">
+                  Onde ou quando vocês conviveram? (opcional)
+                </span>
+                <input
+                  value={contextNote}
+                  onChange={(e) => setContextNote(e.target.value)}
+                  className={inputClass}
+                  placeholder="Ex.: No trabalho, na infância, na faculdade…"
+                />
+              </div>
 
               <div className="mt-4">
                 <span className="mb-1 block text-sm font-medium text-ink">

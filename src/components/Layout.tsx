@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet } from 'react-router-dom'
 import { LogOut } from 'lucide-react'
+import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
@@ -9,6 +11,20 @@ const navLinkClass = ({ isActive }: { isActive: boolean }) =>
 
 export function Layout() {
   const { user, profile, signOut } = useAuth()
+  const [pendingCount, setPendingCount] = useState(0)
+
+  useEffect(() => {
+    if (!user) {
+      setPendingCount(0)
+      return
+    }
+    supabase
+      .from('who_contributions')
+      .select('id', { count: 'exact', head: true })
+      .eq('owner_id', user.id)
+      .eq('status', 'pending')
+      .then(({ count }) => setPendingCount(count ?? 0))
+  }, [user])
 
   return (
     <div className="min-h-screen bg-paper text-ink">
@@ -28,8 +44,13 @@ export function Layout() {
                   <span className="hidden sm:inline">+ Novo relato</span>
                 </NavLink>
                 <NavLink to="/quem-sou-eu" className={navLinkClass}>
-                  <span className="sm:hidden">Eu</span>
-                  <span className="hidden sm:inline">Quem sou eu</span>
+                  <span className="relative inline-flex items-center">
+                    <span className="sm:hidden">Eu</span>
+                    <span className="hidden sm:inline">Quem sou eu</span>
+                    {pendingCount > 0 && (
+                      <span className="ml-1 h-2 w-2 rounded-full bg-brand" />
+                    )}
+                  </span>
                 </NavLink>
                 <NavLink to="/perfil" className={navLinkClass}>
                   <span className="block max-w-24 truncate">

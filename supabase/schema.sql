@@ -637,14 +637,16 @@ create index if not exists who_invites_owner_idx on public.who_invites (owner_id
 create index if not exists who_invites_token_idx on public.who_invites (invite_token);
 
 create table if not exists public.who_contributions (
-  id         uuid primary key default gen_random_uuid(),
-  invite_id  uuid not null references public.who_invites (id) on delete cascade,
-  owner_id   uuid not null references public.profiles (id) on delete cascade,
-  guest_name text,
-  body       text not null check (char_length(body) <= 15000),
-  status     text not null default 'pending'
-             check (status in ('pending', 'approved', 'archived')),
-  created_at timestamptz not null default now()
+  id           uuid primary key default gen_random_uuid(),
+  invite_id    uuid not null references public.who_invites (id) on delete cascade,
+  owner_id     uuid not null references public.profiles (id) on delete cascade,
+  guest_name   text,
+  relationship text,
+  context_note text,
+  body         text not null check (char_length(body) <= 15000),
+  status       text not null default 'pending'
+               check (status in ('pending', 'approved', 'archived')),
+  created_at   timestamptz not null default now()
 );
 
 create index if not exists who_contributions_owner_idx on public.who_contributions (owner_id);
@@ -728,9 +730,11 @@ as $$
 $$;
 
 create or replace function public.submit_who_contribution(
-  p_token text,
-  p_body text,
-  p_guest_name text default null
+  p_token        text,
+  p_body         text,
+  p_guest_name   text default null,
+  p_relationship text default null,
+  p_context_note text default null
 )
 returns public.who_contributions
 language plpgsql
@@ -756,12 +760,16 @@ begin
     raise exception 'Convite não encontrado ou expirado.';
   end if;
 
-  insert into public.who_contributions (invite_id, owner_id, guest_name, body)
+  insert into public.who_contributions (
+    invite_id, owner_id, guest_name, body, relationship, context_note
+  )
   values (
     v_invite.id,
     v_invite.owner_id,
     coalesce(nullif(btrim(p_guest_name), ''), v_invite.guest_name),
-    btrim(p_body)
+    btrim(p_body),
+    nullif(btrim(p_relationship), ''),
+    nullif(btrim(p_context_note), '')
   )
   returning * into v_contrib;
 
@@ -773,8 +781,7 @@ begin
 end;
 $$;
 
-grant execute on function public.get_who_invite_context(text) to anon, authenticated;
-grant execute on function public.submit_who_contribution(text, text, text) to anon, authenticated;
+grant execute on function public.submit_who_contribution(text, text, text, text, text) to anon, authenticated;
 
 grant select, insert, update, delete on public.who_invites to authenticated;
 grant select on public.who_contributions to anon, authenticated;
