@@ -1,17 +1,18 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Feather, KeyRound, Shield, Trash2, UserPlus } from 'lucide-react'
+import { Feather, KeyRound, LogOut, Shield, Trash2, UserPlus } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import type { Heir, WhoContribution } from '../lib/types'
 import { formatDate } from '../lib/dates'
-import { Button, Field, inputClass } from '../components/ui'
+import { Button, Field, IconButton, inputClass } from '../components/ui'
 import { useAuth } from '../context/AuthContext'
 
 export function Profile() {
-  const { user, profile } = useAuth()
-  const [displayName, setDisplayName] = useState('')
-  const [bio, setBio] = useState('')
+  const { user, profile, signOut } = useAuth()
+  const [draftName, setDraftName] = useState<string | null>(null)
+  const [draftBio, setDraftBio] = useState<string | null>(null)
   const [heirs, setHeirs] = useState<Heir[]>([])
+  const [confirmHeirId, setConfirmHeirId] = useState<string | null>(null)
   const [heirName, setHeirName] = useState('')
   const [heirEmail, setHeirEmail] = useState('')
   const [busy, setBusy] = useState(false)
@@ -19,39 +20,42 @@ export function Profile() {
   const [error, setError] = useState('')
   const [aboutMe, setAboutMe] = useState<WhoContribution[]>([])
 
+  const displayName = draftName ?? profile?.display_name ?? ''
+  const bio = draftBio ?? profile?.bio ?? ''
+
   useEffect(() => {
-    if (profile) {
-      setDisplayName(profile.display_name)
-      setBio(profile.bio ?? '')
+    if (!user) return
+    let cancelled = false
+    Promise.all([
+      supabase
+        .from('heirs')
+        .select('*')
+        .eq('author_id', user.id)
+        .order('created_at', { ascending: true }),
+      supabase
+        .from('who_contributions')
+        .select('*')
+        .eq('owner_id', user.id)
+        .eq('status', 'approved')
+        .order('created_at', { ascending: false }),
+    ]).then(([hRes, aRes]) => {
+      if (cancelled) return
+      setHeirs((hRes.data as Heir[]) ?? [])
+      setAboutMe((aRes.data as WhoContribution[]) ?? [])
+    })
+    return () => {
+      cancelled = true
     }
-  }, [profile])
-
-  useEffect(() => {
-    if (!user) return
-    supabase
-      .from('heirs')
-      .select('*')
-      .eq('author_id', user.id)
-      .order('created_at', { ascending: true })
-      .then(({ data }) => setHeirs((data as Heir[]) ?? []))
-  }, [user])
-
-  useEffect(() => {
-    if (!user) return
-    supabase
-      .from('who_contributions')
-      .select('*')
-      .eq('owner_id', user.id)
-      .eq('status', 'approved')
-      .order('created_at', { ascending: false })
-      .then(({ data }) => setAboutMe((data as WhoContribution[]) ?? []))
   }, [user])
 
   if (!user) {
     return (
-      <div className="rounded-lg border border-line bg-surface p-10 text-center">
+      <div className="rounded-xl border border-line bg-surface p-8 text-center sm:p-10">
         <p className="text-ink">Entre para acessar seu perfil.</p>
-        <Link to="/entrar" className="mt-3 inline-block text-sm text-brand">
+        <Link
+          to="/entrar"
+          className="mt-4 inline-flex min-h-11 items-center rounded-lg px-3 font-sans text-sm font-medium text-brand-ink hover:underline"
+        >
           Entrar
         </Link>
       </div>
@@ -69,7 +73,7 @@ export function Profile() {
     if (err) setError(err.message)
     else {
       setSaved(true)
-      setTimeout(() => setSaved(false), 2000)
+      setTimeout(() => setSaved(false), 2500)
     }
   }
 
@@ -87,7 +91,11 @@ export function Profile() {
     setError('')
     const { data, error: err } = await supabase
       .from('heirs')
-      .insert({ author_id: user!.id, name: heirName.trim(), email: heirEmail.trim() })
+      .insert({
+        author_id: user!.id,
+        name: heirName.trim(),
+        email: heirEmail.trim(),
+      })
       .select()
       .single()
     if (err) setError(err.message)
@@ -100,97 +108,118 @@ export function Profile() {
 
   async function removeHeir(id: string) {
     const { error: err } = await supabase.from('heirs').delete().eq('id', id)
-    if (!err) setHeirs((h) => h.filter((x) => x.id !== id))
+    if (!err) {
+      setHeirs((h) => h.filter((x) => x.id !== id))
+      setConfirmHeirId(null)
+    }
   }
 
   return (
     <div className="space-y-6">
       <header>
         <h1 className="font-serif text-2xl font-semibold">Perfil e herança</h1>
-        <p className="mt-1 text-sm text-ink-soft">
+        <p className="mt-1 font-sans text-sm text-ink-soft">
           Sua linha do tempo pessoal e os guardiões do seu legado.
         </p>
       </header>
 
-      <section className="rounded-lg border border-brand/20 bg-brand-soft/50 p-5">
+      <section className="rounded-xl border border-brand/25 bg-brand-soft/45 p-5">
         <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="font-serif text-lg font-semibold">Quem sou eu</h2>
-            <p className="text-sm text-ink-soft">
-              Convide quem fez parte da sua caminhada a escrever uma memória sobre
-              você.
+            <p className="font-sans text-sm leading-relaxed text-ink-soft">
+              Convide quem fez parte da sua caminhada a escrever uma memória
+              sobre você.
             </p>
           </div>
-          <Link to="/quem-sou-eu">
-            <Button>
+          <Link to="/quem-sou-eu" className="w-full sm:w-auto">
+            <Button className="w-full sm:w-auto">
               <Feather className="h-4 w-4" /> Compartilhe sua memória sobre mim
             </Button>
           </Link>
         </div>
       </section>
 
-      <section className="rounded-lg border border-line bg-surface p-5">
+      <section className="rounded-xl border border-line bg-surface p-5">
         <h2 className="mb-4 font-serif text-lg font-semibold">Seus dados</h2>
         <div className="space-y-4">
           <Field label="Nome exibido nos relatos">
             <input
               value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
+              onChange={(e) => setDraftName(e.target.value)}
               className={inputClass}
             />
           </Field>
           <Field label="Uma linha sobre você (opcional)">
             <input
               value={bio}
-              onChange={(e) => setBio(e.target.value)}
+              onChange={(e) => setDraftBio(e.target.value)}
               className={inputClass}
               placeholder="Ex.: avô, professor, morador de…"
             />
           </Field>
-          <div className="flex items-center gap-3">
-            <Button onClick={saveProfile} disabled={busy}>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="button" onClick={saveProfile} disabled={busy}>
               {busy ? 'Salvando…' : 'Salvar'}
             </Button>
-            {saved && <span className="text-sm text-sage">Salvo!</span>}
-            {error && <span className="text-sm text-red-700">{error}</span>}
+            {saved && (
+              <span
+                role="status"
+                aria-live="polite"
+                className="font-sans text-sm font-medium text-sage-ink"
+              >
+                Salvo!
+              </span>
+            )}
+            {error && (
+              <p role="alert" className="font-sans text-sm text-red-700">
+                {error}
+              </p>
+            )}
           </div>
         </div>
       </section>
 
-      <section className="rounded-lg border border-line bg-surface p-5">
+      <section className="rounded-xl border border-dashed border-brand/40 bg-brand-soft/25 p-5">
         <div className="mb-4 flex items-start gap-3">
-          <div className="mt-0.5 rounded-md bg-brand-soft p-2 text-brand">
+          <div className="mt-0.5 rounded-lg bg-brand-soft p-2 text-brand-ink">
             <KeyRound className="h-5 w-5" />
           </div>
           <div>
-            <h2 className="font-serif text-lg font-semibold">Passar o bastão</h2>
-            <p className="text-sm text-ink-soft">
+            <h2 className="font-serif text-lg font-semibold">
+              Passar o bastão
+            </h2>
+            <p className="font-sans text-sm leading-relaxed text-ink-soft">
               Ao ativar, seus herdeiros de confiança passam a acessar os relatos
               do Cofre de legado.
             </p>
           </div>
         </div>
-        <label className="flex items-center gap-2 text-sm font-medium">
+        <label className="flex min-h-11 cursor-pointer items-center gap-3 font-sans text-sm font-medium text-ink">
           <input
             type="checkbox"
             checked={profile?.pass_the_baton ?? false}
             onChange={toggleBaton}
-            className="h-4 w-4 accent-brand"
+            className="h-5 w-5 shrink-0 accent-brand"
           />
-          {profile?.pass_the_baton
-            ? 'Bastão passado — herdeiros podem acessar o cofre'
-            : 'Passar o bastão agora'}
+          <span>
+            {profile?.pass_the_baton
+              ? 'Bastão passado — herdeiros podem acessar o cofre'
+              : 'Passar o bastão agora'}
+          </span>
         </label>
       </section>
 
-      <section className="rounded-lg border border-line bg-surface p-5">
+      <section className="rounded-xl border border-line bg-surface p-5">
         <div className="mb-4 flex items-start gap-3">
-          <div className="mt-0.5 rounded-md bg-sage-soft p-2 text-sage">
+          <div className="mt-0.5 rounded-lg bg-sage-soft p-2 text-sage-ink">
             <Shield className="h-5 w-5" />
           </div>
           <div>
-            <h2 className="font-serif text-lg font-semibold">Herdeiros de confiança</h2>
-            <p className="text-sm text-ink-soft">
+            <h2 className="font-serif text-lg font-semibold">
+              Herdeiros de confiança
+            </h2>
+            <p className="font-sans text-sm leading-relaxed text-ink-soft">
               Pessoas que receberão acesso aos seus relatos de Família e, no
               futuro, ao Cofre de legado.
             </p>
@@ -199,64 +228,95 @@ export function Profile() {
 
         <ul className="mb-4 space-y-2">
           {heirs.length === 0 && (
-            <li className="rounded-md border border-dashed border-line p-4 text-sm text-ink-soft">
+            <li className="rounded-lg border border-dashed border-line p-4 font-sans text-sm text-ink-soft">
               Nenhum herdeiro cadastrado ainda.
             </li>
           )}
           {heirs.map((h) => (
             <li
               key={h.id}
-              className="flex items-center justify-between rounded-md border border-line px-4 py-2"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-paper/40 px-4 py-2.5"
             >
-              <span>
-                <span className="font-medium">{h.name}</span>
-                <span className="ml-2 text-sm text-ink-soft">{h.email}</span>
-              </span>
-              <button
-                onClick={() => removeHeir(h.id)}
-                className="text-ink-soft hover:text-red-700"
-                title="Remover"
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
+              <div className="min-w-0 flex-1">
+                <span className="block font-medium break-words">{h.name}</span>
+                <span className="block truncate font-sans text-xs text-ink-soft">
+                  {h.email}
+                </span>
+              </div>
+              {confirmHeirId === h.id ? (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Button
+                    type="button"
+                    variant="danger"
+                    onClick={() => removeHeir(h.id)}
+                  >
+                    Confirmar
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => setConfirmHeirId(null)}
+                  >
+                    Cancelar
+                  </Button>
+                </div>
+              ) : (
+                <IconButton
+                  label={`Remover ${h.name}`}
+                  tone="danger"
+                  onClick={() => setConfirmHeirId(h.id)}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </IconButton>
+              )}
             </li>
           ))}
         </ul>
 
         <form onSubmit={addHeir} className="grid gap-3 sm:grid-cols-2">
-          <input
-            value={heirName}
-            onChange={(e) => setHeirName(e.target.value)}
-            className={inputClass}
-            placeholder="Nome"
-          />
-          <input
-            type="email"
-            value={heirEmail}
-            onChange={(e) => setHeirEmail(e.target.value)}
-            className={inputClass}
-            placeholder="E-mail"
-          />
+          <Field label="Nome da pessoa">
+            <input
+              value={heirName}
+              onChange={(e) => setHeirName(e.target.value)}
+              className={inputClass}
+              placeholder="Nome completo"
+            />
+          </Field>
+          <Field label="E-mail">
+            <input
+              type="email"
+              value={heirEmail}
+              onChange={(e) => setHeirEmail(e.target.value)}
+              className={inputClass}
+              placeholder="email@exemplo.com"
+            />
+          </Field>
           <Button type="submit" className="sm:col-span-2">
             <UserPlus className="h-4 w-4" /> Adicionar herdeiro
           </Button>
         </form>
       </section>
 
-      <section className="rounded-lg border border-line bg-surface p-5">
+      <section className="rounded-xl border border-line bg-surface p-5">
         <h2 className="mb-4 font-serif text-lg font-semibold">
           Sobre você, contado por outros
         </h2>
         {aboutMe.length === 0 ? (
-          <p className="rounded-md border border-dashed border-line p-4 text-sm text-ink-soft">
-            As memórias que você aprovar em "Quem sou eu" aparecem aqui.
+          <p className="rounded-lg border border-dashed border-line p-4 font-sans text-sm leading-relaxed text-ink-soft">
+            As memórias que você aprovar em &quot;Quem sou eu&quot; aparecem
+            aqui.
           </p>
         ) : (
           <ul className="space-y-3">
             {aboutMe.map((c) => (
-              <li key={c.id} className="rounded-lg border border-line bg-paper/50 p-4">
-                <p className="whitespace-pre-wrap text-ink">{c.body}</p>
-                <p className="mt-2 text-xs text-ink-soft">
+              <li
+                key={c.id}
+                className="rounded-xl border border-line bg-paper/50 p-4"
+              >
+                <p className="whitespace-pre-wrap leading-relaxed text-ink">
+                  {c.body}
+                </p>
+                <p className="mt-2 font-sans text-xs text-ink-soft">
                   {c.guest_name || 'Anônimo'}
                   {c.relationship && ` — ${c.relationship}`}
                   {c.context_note && ` • ${c.context_note}`}
@@ -267,6 +327,25 @@ export function Profile() {
             ))}
           </ul>
         )}
+      </section>
+
+      <section className="rounded-xl border border-line bg-surface p-5">
+        <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
+          <div>
+            <h2 className="font-serif text-base font-semibold">Sessão</h2>
+            <p className="font-sans text-xs text-ink-soft">
+              Conectado como {user.email}
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={signOut}
+            className="w-full sm:w-auto"
+          >
+            <LogOut className="h-4 w-4" /> Sair da conta
+          </Button>
+        </div>
       </section>
     </div>
   )

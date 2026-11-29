@@ -1,6 +1,6 @@
 import { Trash2 } from 'lucide-react'
 import type { ContactChannel, DeclineAction } from '../lib/types'
-import { Field, inputClass } from './ui'
+import { Field, IconButton, inputClass } from './ui'
 
 export interface CitationDraft {
   name: string
@@ -34,18 +34,18 @@ export function CitationForm({
   onRemove: () => void
 }) {
   return (
-    <div className="mb-4 rounded-lg border border-line bg-paper/50 p-4">
-      <div className="mb-3 flex items-center justify-between">
-        <span className="text-sm font-medium text-ink">
+    <div className="mb-4 rounded-xl border border-line bg-paper/50 p-4">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <span className="min-w-0 font-sans text-sm font-medium text-ink break-words">
           {d.name.trim() || 'Novo citado'}
         </span>
-        <button
+        <IconButton
+          label="Remover pessoa citada"
+          tone="danger"
           onClick={onRemove}
-          className="text-ink-soft hover:text-red-700"
-          title="Remover"
         >
           <Trash2 className="h-4 w-4" />
-        </button>
+        </IconButton>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
@@ -67,18 +67,18 @@ export function CitationForm({
         </Field>
       </div>
 
-      <label className="mt-3 flex items-center gap-2 text-sm">
+      <label className="mt-2 flex min-h-11 cursor-pointer items-center gap-3 font-sans text-sm text-ink">
         <input
           type="checkbox"
           checked={d.is_deceased}
           onChange={(e) => onChange({ is_deceased: e.target.checked })}
-          className="accent-brand"
+          className="h-5 w-5 shrink-0 accent-brand"
         />
-        Pessoa falecida
+        <span>Pessoa falecida</span>
       </label>
 
       {d.is_deceased ? (
-        <div className="mt-3 space-y-3">
+        <div className="mt-2 space-y-3">
           <Field label="Contato de um familiar ou pessoa próxima (para validar)">
             <input
               value={d.contact_name}
@@ -87,22 +87,28 @@ export function CitationForm({
               placeholder="Nome do familiar"
             />
           </Field>
-          <label className="flex items-center gap-2 text-sm">
+          <label className="flex min-h-11 cursor-pointer items-start gap-3 py-1 font-sans text-sm leading-snug text-ink">
             <input
               type="checkbox"
               checked={d.no_contact_available}
-              onChange={(e) => onChange({ no_contact_available: e.target.checked })}
-              className="accent-brand"
+              onChange={(e) =>
+                onChange({ no_contact_available: e.target.checked })
+              }
+              className="mt-0.5 h-5 w-5 shrink-0 accent-brand"
             />
-            Sem contato próximo disponível (publica já com nome anonimizado)
+            <span>
+              Sem contato próximo disponível (publica já com nome anonimizado)
+            </span>
           </label>
         </div>
       ) : (
-        <div className="mt-3 space-y-3">
+        <div className="mt-2 space-y-3">
           <Field label="Como enviar o convite">
             <select
               value={d.contact_channel}
-              onChange={(e) => onChange({ contact_channel: e.target.value as ContactChannel })}
+              onChange={(e) =>
+                onChange({ contact_channel: e.target.value as ContactChannel })
+              }
               className={inputClass}
             >
               <option value="whatsapp">WhatsApp (link)</option>
@@ -121,10 +127,15 @@ export function CitationForm({
               />
             </Field>
           )}
-          <Field label="Se a pessoa recusar" hint="Define o que acontece com o nome dela.">
+          <Field
+            label="Se a pessoa recusar"
+            hint="Define o que acontece com o nome dela."
+          >
             <select
               value={d.decline_action}
-              onChange={(e) => onChange({ decline_action: e.target.value as DeclineAction })}
+              onChange={(e) =>
+                onChange({ decline_action: e.target.value as DeclineAction })
+              }
               className={inputClass}
             >
               <option value="anonymize">Anonimizar o nome</option>

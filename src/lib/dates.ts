@@ -30,6 +30,11 @@ export function plural(n: number, singular: string, pluralForm?: string): string
   return n === 1 ? singular : (pluralForm ?? `${singular}s`)
 }
 
+export function readingMinutes(text: string): number {
+  const words = text.trim().split(/\s+/).filter(Boolean).length
+  return Math.max(1, Math.round(words / 190))
+}
+
 // Citações diretas ao relato original só são permitidas enquanto ainda restam
 // ao menos 21 dias para o congelamento (locked_at) — ou seja, nos primeiros 9
 // dias após a publicação (30 dias de congelamento - 21 dias de convite).

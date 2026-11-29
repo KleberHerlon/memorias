@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { Button, Field, inputClass } from '../components/ui'
+import { WaxSeal } from '../components/WaxSeal'
 
 export function Auth() {
   const navigate = useNavigate()
@@ -58,23 +59,27 @@ export function Auth() {
 
   return (
     <div className="mx-auto max-w-md">
-      <p className="mb-2 text-center text-sm font-medium uppercase tracking-widest text-brand">
+      <WaxSeal size={40} className="mx-auto mb-3" />
+      <p className="mb-2 text-center font-sans text-xs font-semibold uppercase tracking-widest text-brand-ink">
         Memórias
       </p>
       <p className="mb-4 text-center font-serif text-lg leading-snug text-ink-soft">
-        A nossa história está espalhada na memória de muita gente. Aqui é o lugar
-        de juntar cada pedaço.
+        A nossa história está espalhada na memória de muita gente. Aqui é o
+        lugar de juntar cada pedaço.
       </p>
       <h1 className="mb-1 text-center font-serif text-2xl font-semibold">
         {mode === 'signin' ? 'Entrar' : 'Criar conta'}
       </h1>
-      <p className="mb-6 text-center text-sm text-ink-soft">
+      <p className="mb-6 text-center font-sans text-sm text-ink-soft">
         {mode === 'signin'
           ? 'Bem-vindo(a) de volta ao seu acervo.'
           : 'Comece a guardar a sua história.'}
       </p>
 
-      <form onSubmit={submit} className="space-y-4 rounded-lg border border-line bg-surface p-6">
+      <form
+        onSubmit={submit}
+        className="space-y-4 rounded-xl border border-line bg-surface p-5 shadow-[0_1px_3px_rgba(30,36,43,0.04)] sm:p-6"
+      >
         {mode === 'signup' && (
           <Field label="Como você quer ser chamado(a)">
             <input
@@ -111,10 +116,21 @@ export function Auth() {
         </Field>
 
         {notice && (
-          <p className="rounded-md bg-sage-soft px-3 py-2 text-sm text-sage">{notice}</p>
+          <p
+            role="status"
+            aria-live="polite"
+            className="rounded-lg bg-sage-soft px-3.5 py-2.5 font-sans text-sm text-sage-ink"
+          >
+            {notice}
+          </p>
         )}
         {error && (
-          <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
+          <p
+            role="alert"
+            className="rounded-lg bg-red-50 px-3.5 py-2.5 font-sans text-sm text-red-700"
+          >
+            {error}
+          </p>
         )}
 
         <Button type="submit" disabled={busy} className="w-full">
@@ -131,7 +147,7 @@ export function Auth() {
             setMode(mode === 'signin' ? 'signup' : 'signin')
             setError('')
           }}
-          className="block w-full text-center text-sm text-brand hover:underline"
+          className="inline-flex min-h-11 w-full items-center justify-center rounded-lg font-sans text-sm font-medium text-brand-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
         >
           {mode === 'signin'
             ? 'Não tem conta? Criar uma'

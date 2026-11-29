@@ -3,11 +3,14 @@ import { Link, NavLink, Outlet } from 'react-router-dom'
 import { LogOut } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { WaxSeal } from './WaxSeal'
+import { IconButton } from './ui'
 import { useAuth } from '../context/AuthContext'
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
-  `text-sm font-medium transition-colors ${
-    isActive ? 'text-brand' : 'text-ink-soft hover:text-ink'
+  `inline-flex min-h-11 items-center rounded-lg px-2 font-sans text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 sm:px-2.5 ${
+    isActive
+      ? 'text-brand-ink bg-brand-soft/40'
+      : 'text-ink-soft hover:bg-brand-soft/30 hover:text-ink'
   }`
 
 export function Layout() {
@@ -15,30 +18,44 @@ export function Layout() {
   const [pendingCount, setPendingCount] = useState(0)
 
   useEffect(() => {
-    if (!user) {
-      setPendingCount(0)
-      return
-    }
+    if (!user) return
+    let cancelled = false
     supabase
       .from('who_contributions')
       .select('id', { count: 'exact', head: true })
       .eq('owner_id', user.id)
       .eq('status', 'pending')
-      .then(({ count }) => setPendingCount(count ?? 0))
+      .then(({ count }) => {
+        if (!cancelled) setPendingCount(count ?? 0)
+      })
+    return () => {
+      cancelled = true
+    }
   }, [user])
 
+  const activePending = user ? pendingCount : 0
+
   return (
-    <div className="min-h-screen bg-paper text-ink">
-      <header className="sticky top-0 z-20 border-b border-line bg-paper/90 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-4xl items-center justify-between gap-2 px-3 sm:px-4">
-          <Link to="/" className="flex shrink-0 items-center gap-2">
-            <WaxSeal size={32} className="shrink-0" />
-            <span className="font-serif text-xl font-semibold tracking-tight sm:text-2xl">
+    <div className="flex min-h-screen flex-col bg-paper text-ink">
+      <header className="no-print sticky top-0 z-20 border-b border-line bg-paper/92 backdrop-blur">
+        <div className="mx-auto flex min-h-14 max-w-4xl items-center justify-between gap-2 px-3 py-1 sm:px-4">
+          <Link
+            to="/"
+            className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg pr-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+          >
+            <WaxSeal size={34} />
+            <span className="font-serif text-lg font-semibold tracking-tight min-[380px]:text-xl sm:text-2xl">
               Memórias
             </span>
           </Link>
-          <nav className="flex min-w-0 items-center gap-3 sm:gap-4">
-            <NavLink to="/" end className={navLinkClass}>
+          <nav aria-label="Navegação principal" className="flex min-w-0 items-center gap-0.5 sm:gap-1">
+            <NavLink
+              to="/"
+              end
+              className={(s) =>
+                `${navLinkClass(s)} ${user ? 'hidden min-[390px]:inline-flex' : ''}`
+              }
+            >
               Acervo
             </NavLink>
             {user ? (
@@ -51,23 +68,26 @@ export function Layout() {
                   <span className="relative inline-flex items-center">
                     <span className="sm:hidden">Eu</span>
                     <span className="hidden sm:inline">Quem sou eu</span>
-                    {pendingCount > 0 && (
-                      <span className="ml-1 h-2 w-2 rounded-full bg-brand" />
+                    {activePending > 0 && (
+                      <span
+                        className="ml-1.5 h-2 w-2 rounded-full bg-brand"
+                        aria-label={`${activePending} pendentes`}
+                      />
                     )}
                   </span>
                 </NavLink>
                 <NavLink to="/perfil" className={navLinkClass}>
-                  <span className="block max-w-24 truncate">
+                  <span className="block max-w-20 truncate sm:max-w-28">
                     {profile?.display_name || 'Perfil'}
                   </span>
                 </NavLink>
-                <button
+                <IconButton
+                  label="Sair da conta"
                   onClick={signOut}
-                  className="inline-flex shrink-0 items-center gap-1 text-sm text-ink-soft transition-colors hover:text-ink"
-                  title="Sair"
+                  className="hidden sm:inline-flex"
                 >
                   <LogOut className="h-4 w-4" />
-                </button>
+                </IconButton>
               </>
             ) : (
               <NavLink to="/entrar" className={navLinkClass}>
@@ -77,15 +97,17 @@ export function Layout() {
           </nav>
         </div>
       </header>
-      <main className="mx-auto max-w-4xl px-4 py-8">
+
+      <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-6 sm:py-8">
         <Outlet />
       </main>
-      <footer className="border-t border-line py-8 text-center text-sm text-ink-soft">
-        <WaxSeal size={32} className="mx-auto mb-3" />
-        <p>Memórias — um acervo de vida, não uma rede social.</p>
+
+      <footer className="no-print border-t border-line py-8 text-center text-sm text-ink-soft">
+        <WaxSeal size={34} className="mx-auto mb-3" />
+        <p className="px-4">Memórias — um acervo de vida, não uma rede social.</p>
         <Link
           to="/sobre"
-          className="mt-2 inline-block font-medium text-brand hover:underline"
+          className="mt-2 inline-flex min-h-11 items-center rounded-lg px-3 font-sans text-sm font-medium text-brand-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
         >
           Sobre o Memórias
         </Link>

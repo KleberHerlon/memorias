@@ -54,11 +54,16 @@ export function WhoInviteComposer({
   if (created) {
     return (
       <div className="space-y-3">
-        <p className="rounded-md border border-sage/30 bg-sage-soft px-3 py-2 text-sm text-sage">
-          Link de convite gerado — vale por {INVITE_DAYS} dias. Compartilhe agora:
+        <p
+          role="status"
+          aria-live="polite"
+          className="rounded-lg border border-sage/30 bg-sage-soft px-3.5 py-2.5 font-sans text-sm text-sage-ink"
+        >
+          Link de convite gerado — vale por {INVITE_DAYS} dias. Compartilhe
+          agora:
         </p>
         <WhoShareButtons invite={created} />
-        <Button variant="secondary" onClick={reset}>
+        <Button type="button" variant="secondary" onClick={reset}>
           <Feather className="h-4 w-4" /> Criar outro convite
         </Button>
       </div>
@@ -81,8 +86,10 @@ export function WhoInviteComposer({
           {WHO_TONES.map((t) => (
             <label
               key={t.id}
-              className={`flex cursor-pointer items-start gap-3 rounded-md border p-3 transition-colors ${
-                tone === t.id ? 'border-brand bg-brand-soft/50' : 'border-line bg-surface'
+              className={`flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border p-3.5 transition-colors ${
+                tone === t.id
+                  ? 'border-brand bg-brand-soft/50'
+                  : 'border-line bg-surface hover:border-brand/35'
               }`}
             >
               <input
@@ -90,11 +97,15 @@ export function WhoInviteComposer({
                 name="who_tone"
                 checked={tone === t.id}
                 onChange={() => setTone(t.id)}
-                className="mt-1 accent-brand"
+                className="mt-1 h-5 w-5 shrink-0 accent-brand"
               />
-              <span>
-                <span className="block text-sm font-medium">{t.label}</span>
-                <span className="block text-xs text-ink-soft">{t.hint}</span>
+              <span className="min-w-0 font-sans">
+                <span className="block text-sm font-medium text-ink">
+                  {t.label}
+                </span>
+                <span className="block text-xs leading-relaxed text-ink-soft">
+                  {t.hint}
+                </span>
               </span>
             </label>
           ))}
@@ -114,12 +125,16 @@ export function WhoInviteComposer({
         />
       </Field>
 
-      <div className="flex items-center gap-3">
-        <Button onClick={createInvite} disabled={creating}>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="button" onClick={createInvite} disabled={creating}>
           <Feather className="h-4 w-4" />
           {creating ? 'Gerando…' : 'Gerar link de convite'}
         </Button>
-        {error && <span className="text-sm text-red-700">{error}</span>}
+        {error && (
+          <p role="alert" className="font-sans text-sm text-red-700">
+            {error}
+          </p>
+        )}
       </div>
     </div>
   )

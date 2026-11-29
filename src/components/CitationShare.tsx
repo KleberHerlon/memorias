@@ -9,7 +9,7 @@ import {
 } from '../lib/share'
 
 const btn =
-  'inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2.5 py-1.5 text-xs font-medium text-ink hover:bg-paper disabled:opacity-50'
+  'inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-line bg-surface px-3.5 font-sans text-sm font-medium text-ink transition-colors hover:bg-paper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:opacity-50'
 
 export function CitationShareButtons({
   citedName,
@@ -33,10 +33,7 @@ export function CitationShareButtons({
   const templates = buildInviteTemplates(args)
 
   async function sendEmail() {
-    if (!contactEmail) {
-      window.location.href = mailtoInviteLink(args)
-      return
-    }
+    if (!contactEmail) return
     setMailState('sending')
     const ok = await sendInviteEmail({
       to: contactEmail,
@@ -62,22 +59,36 @@ export function CitationShareButtons({
         href={whatsappInviteLink(args)}
         target="_blank"
         rel="noreferrer"
-        className="inline-flex items-center gap-1 rounded-md bg-sage px-2.5 py-1.5 text-xs font-medium text-white hover:bg-sage/90"
+        className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-sage-ink px-3.5 font-sans text-sm font-medium text-white transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
       >
-        <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
+        <MessageCircle className="h-4 w-4" /> WhatsApp
       </a>
-      <button onClick={sendEmail} disabled={mailState === 'sending'} className={btn}>
-        <Mail className="h-3.5 w-3.5" />{' '}
-        {mailState === 'sending'
-          ? 'Enviando…'
-          : mailState === 'sent'
-            ? 'Enviado!'
-            : mailState === 'error'
-              ? 'Falhou'
-              : 'E-mail'}
-      </button>
-      <button onClick={onCopy} className={btn}>
-        <Copy className="h-3.5 w-3.5" /> {copied ? 'Copiado!' : 'Copiar'}
+      {contactEmail ? (
+        <button
+          type="button"
+          onClick={sendEmail}
+          disabled={mailState === 'sending'}
+          className={btn}
+        >
+          <Mail className="h-4 w-4" />
+          <span aria-live="polite">
+            {mailState === 'sending'
+              ? 'Enviando…'
+              : mailState === 'sent'
+                ? 'Enviado!'
+                : mailState === 'error'
+                  ? 'Falhou'
+                  : 'E-mail'}
+          </span>
+        </button>
+      ) : (
+        <a href={mailtoInviteLink(args)} className={btn}>
+          <Mail className="h-4 w-4" /> E-mail
+        </a>
+      )}
+      <button type="button" onClick={onCopy} className={btn}>
+        <Copy className="h-4 w-4" />
+        <span aria-live="polite">{copied ? 'Copiado!' : 'Copiar'}</span>
       </button>
     </div>
   )

@@ -1,19 +1,42 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, Clock, Lock, Pencil, Plus, Send } from 'lucide-react'
+import {
+  ArrowLeft,
+  Clock,
+  Lock,
+  Pencil,
+  Plus,
+  Printer,
+  Send,
+  Share2,
+} from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import type { Story, StoryCitation, StoryCitationPublic, StoryLayer } from '../lib/types'
+import type {
+  Story,
+  StoryCitation,
+  StoryCitationPublic,
+  StoryLayer,
+} from '../lib/types'
 import { CATEGORY_LABELS, VISIBILITY_LABELS } from '../lib/constants'
-import { daysUntil, formatDate, plural } from '../lib/dates'
-import { Badge, Button, Field, inputClass } from '../components/ui'
+import { daysUntil, formatDate, plural, readingMinutes } from '../lib/dates'
+import {
+  Badge,
+  Button,
+  Field,
+  VisibilityIcon,
+  inputClass,
+} from '../components/ui'
 import { CitationForm, emptyCitation } from '../components/CitationForm'
 import type { CitationDraft } from '../components/CitationForm'
 import { CitationShareButtons } from '../components/CitationShare'
+import { WaxSeal } from '../components/WaxSeal'
 import { useAuth } from '../context/AuthContext'
-import { sendInviteEmail } from '../lib/share'
+import { copyText, sendInviteEmail } from '../lib/share'
 
 type LayerWithAuthor = StoryLayer & { profiles: { display_name: string } | null }
+
+const READING_SIZE_KEY = 'memorias:reading-lg'
 
 export function StoryRead() {
   const { id } = useParams<{ id: string }>()
@@ -23,15 +46,31 @@ export function StoryRead() {
   const [layers, setLayers] = useState<LayerWithAuthor[]>([])
   const [citations, setCitations] = useState<StoryCitationPublic[]>([])
   const [authorCitations, setAuthorCitations] = useState<StoryCitation[]>([])
-  const [loading, setLoading] = useState(true)
+  const [loadedId, setLoadedId] = useState<string | null>(null)
   const [error, setError] = useState('')
+  const [copiedLink, setCopiedLink] = useState(false)
+  const [largeText, setLargeText] = useState(() => {
+    try {
+      return localStorage.getItem(READING_SIZE_KEY) === '1'
+    } catch {
+      return false
+    }
+  })
 
   async function reloadCitations() {
     if (!id) return
     const [lRes, cRes, aRes] = await Promise.all([
-      supabase.from('story_layers').select('*, profiles(display_name)').eq('story_id', id).order('created_at', { ascending: true }),
+      supabase
+        .from('story_layers')
+        .select('*, profiles(display_name)')
+        .eq('story_id', id)
+        .order('created_at', { ascending: true }),
       supabase.from('story_citations_view').select('*').eq('story_id', id),
-      supabase.from('story_citations').select('*').eq('story_id', id).order('created_at', { ascending: true }),
+      supabase
+        .from('story_citations')
+        .select('*')
+        .eq('story_id', id)
+        .order('created_at', { ascending: true }),
     ])
     setLayers((lRes.data as LayerWithAuthor[]) ?? [])
     setCitations((cRes.data as StoryCitationPublic[]) ?? [])
@@ -41,7 +80,6 @@ export function StoryRead() {
   useEffect(() => {
     if (!id) return
     let cancelled = false
-    setLoading(true)
     supabase
       .from('stories')
       .select('*, profiles(display_name)')
@@ -51,30 +89,83 @@ export function StoryRead() {
         if (cancelled) return
         if (err) {
           setError('Relato não encontrado ou sem permissão de leitura.')
+          setStory(null)
         } else {
           const s = data as Story & { profiles: { display_name: string } | null }
           setStory(s)
           setAuthorName(s.profiles?.display_name || 'Anônimo')
+          setError('')
         }
-        setLoading(false)
+        setLoadedId(id)
       })
-    reloadCitations()
+    Promise.all([
+      supabase
+        .from('story_layers')
+        .select('*, profiles(display_name)')
+        .eq('story_id', id)
+        .order('created_at', { ascending: true }),
+      supabase.from('story_citations_view').select('*').eq('story_id', id),
+      supabase
+        .from('story_citations')
+        .select('*')
+        .eq('story_id', id)
+        .order('created_at', { ascending: true }),
+    ]).then(([lRes, cRes, aRes]) => {
+      if (cancelled) return
+      setLayers((lRes.data as LayerWithAuthor[]) ?? [])
+      setCitations((cRes.data as StoryCitationPublic[]) ?? [])
+      setAuthorCitations((aRes.data as StoryCitation[]) ?? [])
+    })
     return () => {
       cancelled = true
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
 
-  if (loading) return <p className="text-ink-soft">Carregando relato…</p>
-  if (error || !story)
+  function setReadingLarge(next: boolean) {
+    setLargeText(next)
+    try {
+      localStorage.setItem(READING_SIZE_KEY, next ? '1' : '0')
+    } catch {
+      // ignore storage failure
+    }
+  }
+
+  async function shareStory(title: string) {
+    const url = window.location.href
+    if (navigator.share) {
+      try {
+        await navigator.share({ title, url })
+        return
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') return
+      }
+    }
+    const ok = await copyText(url)
+    if (ok) {
+      setCopiedLink(true)
+      setTimeout(() => setCopiedLink(false), 2500)
+    }
+  }
+
+  const loading = Boolean(id) && loadedId !== id
+
+  if (loading) {
+    return <p className="font-sans text-sm text-ink-soft">Carregando relato…</p>
+  }
+
+  if (error || !story) {
     return (
-      <div className="rounded-lg border border-line bg-surface p-10 text-center">
-        <p className="text-ink">{error ?? 'Relato não encontrado.'}</p>
-        <Link to="/" className="mt-3 inline-block text-sm text-brand">
+      <div className="rounded-xl border border-line bg-surface p-8 text-center sm:p-10">
+        <p className="text-ink">{error || 'Relato não encontrado.'}</p>
+        <Link
+          to="/"
+          className="mt-4 inline-flex min-h-11 items-center rounded-lg px-3 font-sans text-sm font-medium text-brand-ink hover:underline"
+        >
           ← Voltar ao acervo
         </Link>
       </div>
     )
+  }
 
   const isAuthor = story.author_id === user?.id
   const left = daysUntil(story.locked_at)
@@ -87,7 +178,7 @@ export function StoryRead() {
     <article>
       <Link
         to="/"
-        className="mb-6 inline-flex items-center gap-1 text-sm text-ink-soft hover:text-ink"
+        className="no-print mb-5 inline-flex min-h-11 items-center gap-1.5 rounded-lg pr-3 font-sans text-sm font-medium text-ink-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
       >
         <ArrowLeft className="h-4 w-4" /> Acervo
       </Link>
@@ -96,16 +187,22 @@ export function StoryRead() {
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <Badge tone="brand">{CATEGORY_LABELS[story.category]}</Badge>
           {story.era && <Badge>{story.era}</Badge>}
-          <Badge tone="sage">{VISIBILITY_LABELS[story.visibility]}</Badge>
+          <Badge tone="sage">
+            <VisibilityIcon visibility={story.visibility} />
+            {VISIBILITY_LABELS[story.visibility]}
+          </Badge>
+          <span className="font-sans text-xs text-ink-soft">
+            ~{readingMinutes(story.body)} min de leitura
+          </span>
         </div>
-        <h1 className="font-serif text-3xl font-semibold leading-tight">
+        <h1 className="font-serif text-2xl font-semibold leading-tight sm:text-3xl">
           {story.title}
         </h1>
-        <p className="mt-2 text-sm text-ink-soft">
+        <p className="mt-2 font-sans text-sm text-ink-soft">
           Por {authorName} · {formatDate(story.published_at)}
         </p>
 
-        <div className="mt-4 flex flex-wrap items-center gap-3">
+        <div className="mt-4 flex flex-wrap items-center gap-2.5">
           {frozen ? (
             <Badge tone="warn">
               <Lock className="h-3 w-3" /> Texto original congelado
@@ -117,17 +214,84 @@ export function StoryRead() {
             </Badge>
           )}
           {isAuthor && !frozen && (
-            <Link to={`/relato/${story.id}/editar`}>
-              <Button variant="secondary" className="px-3 py-1.5 text-sm">
-                <Pencil className="h-3.5 w-3.5" /> Editar
+            <Link to={`/relato/${story.id}/editar`} className="no-print">
+              <Button variant="secondary">
+                <Pencil className="h-4 w-4" /> Editar
               </Button>
             </Link>
           )}
+
+          <div
+            role="group"
+            aria-label="Tamanho da letra para leitura"
+            className="no-print inline-flex items-center overflow-hidden rounded-lg border border-line bg-surface sm:ml-auto"
+          >
+            <button
+              type="button"
+              aria-pressed={!largeText}
+              onClick={() => setReadingLarge(false)}
+              className={`min-h-11 min-w-11 px-3 font-sans text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 ${
+                !largeText
+                  ? 'bg-brand-soft text-brand-ink'
+                  : 'text-ink-soft hover:text-ink'
+              }`}
+            >
+              A
+            </button>
+            <button
+              type="button"
+              aria-pressed={largeText}
+              onClick={() => setReadingLarge(true)}
+              className={`min-h-11 min-w-11 border-l border-line px-3 font-sans text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 ${
+                largeText
+                  ? 'bg-brand-soft text-brand-ink'
+                  : 'text-ink-soft hover:text-ink'
+              }`}
+            >
+              A+
+            </button>
+          </div>
+
+          {story.visibility === 'public' && (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => shareStory(story.title)}
+              className="no-print"
+            >
+              <Share2 className="h-4 w-4" />
+              <span aria-live="polite">
+                {copiedLink ? 'Link copiado!' : 'Compartilhar'}
+              </span>
+            </Button>
+          )}
+
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => window.print()}
+            className="no-print"
+          >
+            <Printer className="h-4 w-4" /> Imprimir / PDF
+          </Button>
         </div>
       </header>
 
-      <div className="prose-reading rounded-lg border border-line bg-surface p-6 md:p-8">
-        {story.body}
+      <div className="print-clean rounded-xl border border-line bg-surface p-5 shadow-[0_1px_3px_rgba(30,36,43,0.04)] sm:p-8">
+        <div
+          className={`prose-reading mx-auto ${largeText ? 'prose-reading-lg' : ''}`}
+        >
+          {story.body}
+        </div>
+        {frozen && (
+          <div className="mx-auto mt-6 flex max-w-[65ch] items-center gap-3 border-t border-line/80 pt-4 font-sans text-xs leading-relaxed text-ink-soft">
+            <WaxSeal size={32} />
+            <span>
+              Memória selada em {formatDate(story.locked_at)} — texto original
+              preservado integralmente.
+            </span>
+          </div>
+        )}
       </div>
 
       {layers.length > 0 && (
@@ -139,20 +303,22 @@ export function StoryRead() {
             {layers.map((l) => (
               <li
                 key={l.id}
-                className={`rounded-r-lg border border-line bg-surface p-4 border-l-4 ${
+                className={`rounded-r-xl border border-l-2 border-line bg-paper/45 p-4 ${
                   l.layer_type === 'author_note'
-                    ? 'border-l-brand'
-                    : 'border-l-sage'
+                    ? 'border-l-brand/70'
+                    : 'border-l-sage-ink'
                 }`}
               >
-                <p className="mb-1 text-xs font-medium uppercase tracking-wide text-ink-soft">
+                <p className="mb-1.5 font-sans text-xs font-medium uppercase tracking-wide text-ink-soft">
                   {l.layer_type === 'author_note'
                     ? 'Nota do autor'
                     : 'Complemento da contraparte'}{' '}
                   · {l.profiles?.display_name || 'Anônimo'} ·{' '}
                   {formatDate(l.created_at)}
                 </p>
-                <p className="whitespace-pre-wrap text-ink">{l.body}</p>
+                <p className="whitespace-pre-wrap leading-relaxed text-ink">
+                  {l.body}
+                </p>
                 <LayerCitations layerId={l.id} citations={authorCitations} />
               </li>
             ))}
@@ -181,11 +347,11 @@ export function StoryRead() {
       )}
 
       {isAuthor && (
-        <section className="mt-8 rounded-lg border border-line bg-surface p-5">
+        <section className="no-print mt-8 rounded-xl border border-line bg-surface p-5">
           <h2 className="mb-1 font-serif text-lg font-semibold">
             Adicionar nota de atualização
           </h2>
-          <p className="mb-3 text-sm text-ink-soft">
+          <p className="mb-3 font-sans text-sm text-ink-soft">
             Atualizações e novas pessoas citadas depois do período de edição
             entram como uma nota — sem alterar o texto original.
           </p>
@@ -199,15 +365,15 @@ export function StoryRead() {
       )}
 
       {approvedForMe && (
-        <section className="mt-8 rounded-lg border border-sage bg-sage-soft p-5">
+        <section className="no-print mt-8 rounded-xl border border-sage/40 bg-sage-soft p-5">
           <h2 className="mb-2 font-serif text-lg font-semibold">
             Seu complemento
           </h2>
-          <p className="mb-3 text-sm text-ink-soft">
+          <p className="mb-3 font-sans text-sm text-ink-soft">
             Você foi citado(a) e aprovou este relato. Conte sua versão abaixo —
             ela aparece como uma camada separada, sem alterar o texto original.
           </p>
-          <ComplementForm storyId={story.id} />
+          <ComplementForm storyId={story.id} onAdded={reloadCitations} />
         </section>
       )}
     </article>
@@ -224,10 +390,10 @@ function LayerCitations({
   const linked = citations.filter((c) => c.layer_id === layerId)
   if (linked.length === 0) return null
   return (
-    <ul className="mt-2 space-y-1 border-t border-line pt-2">
+    <ul className="mt-3 space-y-1.5 border-t border-line pt-2.5">
       {linked.map((c) => (
-        <li key={c.id} className="flex items-center gap-2 text-sm">
-          <span className="font-medium">{c.name}</span>
+        <li key={c.id} className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="font-medium break-words">{c.name}</span>
           <CitationStatusBadge status={c.status} />
         </li>
       ))}
@@ -263,8 +429,8 @@ function CitationRow({ citation: c }: { citation: StoryCitationPublic }) {
   }
 
   return (
-    <li className="flex items-center justify-between rounded-lg border border-line bg-surface px-4 py-3">
-      <span className="font-medium">{c.display_name}</span>
+    <li className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface px-4 py-3">
+      <span className="min-w-0 font-medium break-words">{c.display_name}</span>
       {badge}
     </li>
   )
@@ -281,20 +447,26 @@ function AuthorCitationRow({
 }) {
   const pending = c.status === 'pending'
   const left = daysUntil(c.expires_at)
+  const expiringSoon = pending && left !== null && left > 0 && left <= 4
 
   return (
     <li className="rounded-lg border border-line bg-surface px-4 py-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <span className="font-medium">{c.name}</span>
-          <div className="mt-1 flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <span className="font-medium break-words">{c.name}</span>
+          <div className="mt-1 flex flex-wrap items-center gap-2">
             <CitationStatusBadge status={c.status} />
             {pending && left !== null && left > 0 && (
-              <span className="text-xs text-ink-soft">
+              <span className="font-sans text-xs text-ink-soft">
                 {left} {plural(left, 'dia')} restantes
               </span>
             )}
           </div>
+          {expiringSoon && (
+            <p className="mt-1 font-sans text-xs font-medium text-brand-ink">
+              Expira em breve — reenvie o lembrete se desejar.
+            </p>
+          )}
         </div>
         {pending && left !== null && left > 0 && (
           <CitationShareButtons
@@ -329,7 +501,9 @@ function AuthorNoteForm({
   const [error, setError] = useState('')
 
   function updateDraft(i: number, patch: Partial<CitationDraft>) {
-    setDrafts((d) => d.map((draft, idx) => (idx === i ? { ...draft, ...patch } : draft)))
+    setDrafts((d) =>
+      d.map((draft, idx) => (idx === i ? { ...draft, ...patch } : draft)),
+    )
   }
 
   async function submit() {
@@ -413,10 +587,17 @@ function AuthorNoteForm({
         />
       </Field>
 
-      <div className="mt-3">
-        <div className="mb-2 flex items-center justify-between">
-          <span className="text-sm text-ink-soft">Citar pessoas nesta nota</span>
-          <Button variant="secondary" onClick={() => setDrafts((d) => [...d, emptyCitation()])}>
+      <div className="mt-4">
+        <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <span className="font-sans text-sm text-ink-soft">
+            Citar pessoas nesta nota
+          </span>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => setDrafts((d) => [...d, emptyCitation()])}
+            className="w-full sm:w-auto"
+          >
             <Plus className="h-4 w-4" /> Adicionar citado
           </Button>
         </div>
@@ -425,62 +606,98 @@ function AuthorNoteForm({
             key={i}
             draft={d}
             onChange={(patch) => updateDraft(i, patch)}
-            onRemove={() => setDrafts((list) => list.filter((_, idx) => idx !== i))}
+            onRemove={() =>
+              setDrafts((list) => list.filter((_, idx) => idx !== i))
+            }
           />
         ))}
       </div>
 
-      <div className="mt-3 flex items-center gap-3">
-        <Button onClick={submit} disabled={saving || (!body.trim() && !drafts.some((d) => d.name.trim()))}>
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <Button
+          type="button"
+          onClick={submit}
+          disabled={saving || (!body.trim() && !drafts.some((d) => d.name.trim()))}
+        >
           <Send className="h-4 w-4" />
           {saving ? 'Salvando…' : 'Publicar nota'}
         </Button>
-        {error && <span className="text-sm text-red-700">{error}</span>}
+        {error && (
+          <p role="alert" className="font-sans text-sm text-red-700">
+            {error}
+          </p>
+        )}
       </div>
     </div>
   )
 }
 
-function ComplementForm({ storyId }: { storyId: string }) {
+function ComplementForm({
+  storyId,
+  onAdded,
+}: {
+  storyId: string
+  onAdded: () => void
+}) {
   const { user } = useAuth()
   const [body, setBody] = useState('')
   const [saving, setSaving] = useState(false)
   const [done, setDone] = useState(false)
+  const [error, setError] = useState('')
 
   async function submit() {
     if (!user || !body.trim()) return
     setSaving(true)
-    const { error } = await supabase.from('story_layers').insert({
+    setError('')
+    const { error: err } = await supabase.from('story_layers').insert({
       story_id: storyId,
       author_id: user.id,
       layer_type: 'counterpart_complement',
       body: body.trim(),
     })
     setSaving(false)
-    if (!error) {
-      setDone(true)
-      setBody('')
+    if (err) {
+      setError(err.message)
+      return
     }
+    setDone(true)
+    setBody('')
+    onAdded()
   }
 
-  if (done)
+  if (done) {
     return (
-      <p className="text-sm font-medium text-sage">
+      <p
+        role="status"
+        className="font-sans text-sm font-medium text-sage-ink"
+      >
         Complemento publicado. Obrigado por compartilhar sua versão.
       </p>
     )
+  }
 
   return (
     <div>
-      <textarea
-        value={body}
-        onChange={(e) => setBody(e.target.value)}
-        rows={4}
-        className={inputClass}
-        placeholder="Sua versão da história…"
-      />
+      <Field label="Sua versão ou complemento">
+        <textarea
+          value={body}
+          onChange={(e) => setBody(e.target.value)}
+          rows={4}
+          className={inputClass}
+          placeholder="Sua versão da história…"
+        />
+      </Field>
+      {error && (
+        <p role="alert" className="mt-2 font-sans text-sm text-red-700">
+          {error}
+        </p>
+      )}
       <div className="mt-3">
-        <Button onClick={submit} disabled={saving || !body.trim()}>
+        <Button
+          type="button"
+          onClick={submit}
+          disabled={saving || !body.trim()}
+        >
           {saving ? 'Salvando…' : 'Publicar complemento'}
         </Button>
       </div>
