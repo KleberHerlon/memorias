@@ -8,14 +8,16 @@ import { Button, Field, IconButton, inputClass } from '../components/ui'
 import { useAuth } from '../context/AuthContext'
 
 export function Profile() {
-  const { user, profile, signOut } = useAuth()
+  const { user, profile, refreshProfile, signOut } = useAuth()
   const [draftName, setDraftName] = useState<string | null>(null)
   const [draftBio, setDraftBio] = useState<string | null>(null)
   const [heirs, setHeirs] = useState<Heir[]>([])
   const [confirmHeirId, setConfirmHeirId] = useState<string | null>(null)
+  const [confirmBaton, setConfirmBaton] = useState(false)
   const [heirName, setHeirName] = useState('')
   const [heirEmail, setHeirEmail] = useState('')
   const [busy, setBusy] = useState(false)
+  const [batonBusy, setBatonBusy] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
   const [aboutMe, setAboutMe] = useState<WhoContribution[]>([])
@@ -67,22 +69,46 @@ export function Profile() {
     setError('')
     const { error: err } = await supabase
       .from('profiles')
-      .update({ display_name: displayName.trim(), bio: bio.trim() })
-      .eq('id', user!.id)
-    setBusy(false)
-    if (err) setError(err.message)
-    else {
-      setSaved(true)
-      setTimeout(() => setSaved(false), 2500)
+      .upsert(
+        { id: user!.id, display_name: displayName.trim(), bio: bio.trim() },
+        { onConflict: 'id' },
+      )
+    if (err) {
+      setBusy(false)
+      setError(err.message)
+      return
     }
+    await refreshProfile()
+    setDraftName(null)
+    setDraftBio(null)
+    setBusy(false)
+    setSaved(true)
+    setTimeout(() => setSaved(false), 2500)
   }
 
-  async function toggleBaton() {
+  async function applyBaton(nextValue: boolean) {
+    setBatonBusy(true)
+    setError('')
     const { error: err } = await supabase
       .from('profiles')
-      .update({ pass_the_baton: !profile?.pass_the_baton })
+      .update({ pass_the_baton: nextValue })
       .eq('id', user!.id)
-    if (err) setError(err.message)
+    if (err) {
+      setBatonBusy(false)
+      setError(err.message)
+      return
+    }
+    await refreshProfile()
+    setBatonBusy(false)
+    setConfirmBaton(false)
+  }
+
+  function handleBatonToggle() {
+    if (profile?.pass_the_baton) {
+      applyBaton(false)
+    } else {
+      setConfirmBaton(true)
+    }
   }
 
   async function addHeir(e: React.FormEvent) {
@@ -107,11 +133,14 @@ export function Profile() {
   }
 
   async function removeHeir(id: string) {
+    setError('')
     const { error: err } = await supabase.from('heirs').delete().eq('id', id)
-    if (!err) {
-      setHeirs((h) => h.filter((x) => x.id !== id))
-      setConfirmHeirId(null)
+    if (err) {
+      setError(err.message)
+      return
     }
+    setHeirs((h) => h.filter((x) => x.id !== id))
+    setConfirmHeirId(null)
   }
 
   return (
@@ -127,12 +156,16 @@ export function Profile() {
         <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="font-serif text-lg font-semibold">Quem sou eu</h2>
-            <p className="font-sans text-sm leading-relaxed text-ink-soft">
+            <p className="mt-1 font-serif text-sm italic text-ink/90">
+              “A nossa história está espalhada na memória de muita gente. Aqui é
+              o lugar de juntar cada pedaço.”
+            </p>
+            <p className="mt-1 font-sans text-sm leading-relaxed text-ink-soft">
               Convide quem fez parte da sua caminhada a escrever uma memória
               sobre você.
             </p>
           </div>
-          <Link to="/quem-sou-eu" className="w-full sm:w-auto">
+          <Link to="/quem-sou-eu" className="w-full shrink-0 sm:w-auto">
             <Button className="w-full sm:w-auto">
               <Feather className="h-4 w-4" /> Compartilhe sua memória sobre mim
             </Button>
@@ -199,7 +232,8 @@ export function Profile() {
           <input
             type="checkbox"
             checked={profile?.pass_the_baton ?? false}
-            onChange={toggleBaton}
+            disabled={batonBusy}
+            onChange={handleBatonToggle}
             className="h-5 w-5 shrink-0 accent-brand"
           />
           <span>
@@ -208,6 +242,31 @@ export function Profile() {
               : 'Passar o bastão agora'}
           </span>
         </label>
+        {confirmBaton && !profile?.pass_the_baton && (
+          <div className="mt-3 rounded-lg border border-brand/30 bg-surface p-3.5">
+            <p className="mb-2.5 font-sans text-xs leading-relaxed text-ink">
+              Tem certeza? Ao confirmar, seus herdeiros de confiança passam a
+              ler todos os relatos guardados no Cofre de legado.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                disabled={batonBusy}
+                onClick={() => applyBaton(true)}
+              >
+                {batonBusy ? 'Salvando…' : 'Sim, passar o bastão'}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={batonBusy}
+                onClick={() => setConfirmBaton(false)}
+              >
+                Cancelar
+              </Button>
+            </div>
+          </div>
+        )}
       </section>
 
       <section className="rounded-xl border border-line bg-surface p-5">

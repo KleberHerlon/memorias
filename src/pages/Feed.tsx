@@ -122,8 +122,12 @@ export function Feed() {
                   <h2 className="mt-1 font-serif text-xl font-semibold leading-snug">
                     Quem sou eu — pela memória de quem caminhou com você
                   </h2>
-                  <p className="mt-2 max-w-lg font-sans text-sm leading-relaxed text-ink-soft">
-                    Peça para amigos, familiares ou colegas registrarem uma
+                  <p className="mt-1.5 max-w-xl font-serif text-base italic leading-relaxed text-ink/90">
+                    “A nossa história está espalhada na memória de muita gente.
+                    Aqui é o lugar de juntar cada pedaço.”
+                  </p>
+                  <p className="mt-1.5 max-w-lg font-sans text-sm leading-relaxed text-ink-soft">
+                    Convide amigos, familiares ou colegas para registrar uma
                     lembrança sobre você ou sobre algo que viveram juntos.
                   </p>
                 </div>
@@ -318,7 +322,7 @@ export function Feed() {
             className="my-4 max-h-[90dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface p-5 shadow-lg"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="mb-4 flex items-center justify-between gap-2">
+            <div className="mb-2 flex items-center justify-between gap-2">
               <h2
                 id="invite-modal-title"
                 className="font-serif text-lg font-semibold"
@@ -332,6 +336,10 @@ export function Feed() {
                 <X className="h-5 w-5" />
               </IconButton>
             </div>
+            <p className="mb-4 font-serif text-sm italic leading-relaxed text-ink-soft">
+              “A nossa história está espalhada na memória de muita gente. Aqui é
+              o lugar de juntar cada pedaço.”
+            </p>
             <WhoInviteComposer />
           </div>
         </div>

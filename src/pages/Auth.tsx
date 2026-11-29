@@ -7,7 +7,9 @@ import { WaxSeal } from '../components/WaxSeal'
 export function Auth() {
   const navigate = useNavigate()
   const [params] = useSearchParams()
-  const next = params.get('next') ?? '/'
+  const rawNext = params.get('next') ?? '/'
+  const next =
+    rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/'
 
   const [mode, setMode] = useState<'signin' | 'signup'>('signin')
   const [name, setName] = useState('')
@@ -24,10 +26,15 @@ export function Auth() {
     setNotice('')
 
     if (mode === 'signup') {
+      const base = import.meta.env.BASE_URL.replace(/\/+$/, '')
+      const emailRedirectTo = `${window.location.origin}${base}${next}`
       const { data, error: err } = await supabase.auth.signUp({
         email,
         password,
-        options: { data: { display_name: name.trim() } },
+        options: {
+          data: { display_name: name.trim() },
+          emailRedirectTo,
+        },
       })
       if (err) {
         setError(err.message)

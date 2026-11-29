@@ -9,10 +9,34 @@ interface AuthState {
   user: User | null
   profile: Profile | null
   loading: boolean
+  refreshProfile: () => Promise<void>
   signOut: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthState | undefined>(undefined)
+
+async function fetchOrCreateProfile(u: User): Promise<Profile | null> {
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('*')
+    .eq('id', u.id)
+    .maybeSingle()
+
+  if (!error && data) return data as Profile
+
+  const fallbackName =
+    typeof u.user_metadata?.display_name === 'string'
+      ? u.user_metadata.display_name
+      : ''
+
+  const { data: created } = await supabase
+    .from('profiles')
+    .upsert({ id: u.id, display_name: fallbackName }, { onConflict: 'id' })
+    .select()
+    .maybeSingle()
+
+  return (created as Profile) ?? null
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
@@ -33,36 +57,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(() => {
+    if (!session?.user) return
     let cancelled = false
-    if (session?.user) {
-      supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', session.user.id)
-        .single()
-        .then(({ data }) => {
-          if (!cancelled) setProfile((data as Profile) ?? null)
-        })
-    } else {
-      setProfile(null)
-    }
+    fetchOrCreateProfile(session.user).then((p) => {
+      if (!cancelled) setProfile(p)
+    })
     return () => {
       cancelled = true
     }
   }, [session])
 
-  const value = useMemo<AuthState>(
-    () => ({
+  const value = useMemo<AuthState>(() => {
+    const activeUser = session?.user ?? null
+    return {
       session,
-      user: session?.user ?? null,
-      profile,
+      user: activeUser,
+      profile: activeUser ? profile : null,
       loading,
+      refreshProfile: async () => {
+        if (!activeUser) {
+          setProfile(null)
+          return
+        }
+        const next = await fetchOrCreateProfile(activeUser)
+        setProfile(next)
+      },
       signOut: async () => {
         await supabase.auth.signOut()
       },
-    }),
-    [session, profile, loading],
-  )
+    }
+  }, [session, profile, loading])
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

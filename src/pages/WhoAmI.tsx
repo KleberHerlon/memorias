@@ -21,6 +21,7 @@ export function WhoAmI() {
   const [invites, setInvites] = useState<WhoInvite[]>([])
   const [contribs, setContribs] = useState<WhoContribution[]>([])
   const [statusMessage, setStatusMessage] = useState('')
+  const [error, setError] = useState('')
 
   useEffect(() => {
     if (!user) return
@@ -40,6 +41,7 @@ export function WhoAmI() {
       if (cancelled) return
       setInvites((iRes.data as WhoInvite[]) ?? [])
       setContribs((cRes.data as WhoContribution[]) ?? [])
+      window.dispatchEvent(new Event('memorias:who-updated'))
     })
     return () => {
       cancelled = true
@@ -66,42 +68,53 @@ export function WhoAmI() {
   }
 
   async function setContribStatus(id: string, status: WhoContributionStatus) {
+    setError('')
     const { error: err } = await supabase
       .from('who_contributions')
       .update({ status })
       .eq('id', id)
-    if (!err) {
-      setContribs((list) =>
-        list.map((c) => (c.id === id ? { ...c, status } : c)),
-      )
-      flashStatus(
-        status === 'approved'
-          ? 'Memória aprovada no seu perfil.'
-          : 'Memória arquivada.',
-      )
+    if (err) {
+      setError(err.message)
+      return
     }
+    setContribs((list) =>
+      list.map((c) => (c.id === id ? { ...c, status } : c)),
+    )
+    window.dispatchEvent(new Event('memorias:who-updated'))
+    flashStatus(
+      status === 'approved'
+        ? 'Memória aprovada no seu perfil.'
+        : 'Memória arquivada.',
+    )
   }
 
   async function removeContribution(id: string) {
+    setError('')
     const { error: err } = await supabase
       .from('who_contributions')
       .delete()
       .eq('id', id)
-    if (!err) {
-      setContribs((list) => list.filter((c) => c.id !== id))
-      flashStatus('Memória excluída.')
+    if (err) {
+      setError(err.message)
+      return
     }
+    setContribs((list) => list.filter((c) => c.id !== id))
+    window.dispatchEvent(new Event('memorias:who-updated'))
+    flashStatus('Memória excluída.')
   }
 
   async function removeInvite(id: string) {
+    setError('')
     const { error: err } = await supabase
       .from('who_invites')
       .delete()
       .eq('id', id)
-    if (!err) {
-      setInvites((list) => list.filter((i) => i.id !== id))
-      flashStatus('Convite removido.')
+    if (err) {
+      setError(err.message)
+      return
     }
+    setInvites((list) => list.filter((i) => i.id !== id))
+    flashStatus('Convite removido.')
   }
 
   const pendingCount = contribs.filter((c) => c.status === 'pending').length
@@ -113,13 +126,23 @@ export function WhoAmI() {
           Quem sou eu
         </p>
         <h1 className="font-serif text-2xl font-semibold leading-tight">
-          A nossa história está espalhada na memória de muita gente.
+          A nossa história está espalhada na memória de muita gente. Aqui é o
+          lugar de juntar cada pedaço.
         </h1>
         <p className="mt-1.5 text-ink-soft">
-          Convide quem fez parte da sua caminhada para compartilhar o que ficou
-          guardado.
+          Convide quem caminhou ao seu lado para compartilhar o que ficou
+          guardado — você lê com calma e escolhe o que entra no seu perfil.
         </p>
       </header>
+
+      {error && (
+        <p
+          role="alert"
+          className="rounded-lg bg-red-50 px-4 py-2.5 font-sans text-sm text-red-700"
+        >
+          {error}
+        </p>
+      )}
 
       {statusMessage && (
         <p

@@ -27,7 +27,7 @@ export function CitationShareButtons({
   contactEmail: string | null
 }) {
   const [copied, setCopied] = useState(false)
-  const [mailState, setMailState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle')
+  const [mailState, setMailState] = useState<'idle' | 'sending' | 'sent'>('idle')
 
   const args = { citedName, creatorName, storyTitle, expiresAt, token }
   const templates = buildInviteTemplates(args)
@@ -43,8 +43,13 @@ export function CitationShareButtons({
       authorName: creatorName,
       expiresAt,
     })
-    setMailState(ok ? 'sent' : 'error')
-    setTimeout(() => setMailState('idle'), 3000)
+    if (ok) {
+      setMailState('sent')
+      setTimeout(() => setMailState('idle'), 3000)
+      return
+    }
+    setMailState('idle')
+    window.location.assign(mailtoInviteLink({ ...args, to: contactEmail }))
   }
 
   async function onCopy() {
@@ -76,9 +81,7 @@ export function CitationShareButtons({
               ? 'Enviando…'
               : mailState === 'sent'
                 ? 'Enviado!'
-                : mailState === 'error'
-                  ? 'Falhou'
-                  : 'E-mail'}
+                : 'E-mail'}
           </span>
         </button>
       ) : (

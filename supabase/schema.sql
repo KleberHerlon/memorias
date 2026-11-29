@@ -207,7 +207,11 @@ as $$
     select 1
     from public.heirs h
     where h.author_id = author
-      and lower(h.email) = lower(coalesce(auth.jwt() ->> 'email', ''))
+      and lower(h.email) = lower(coalesce(
+        auth.jwt() ->> 'email',
+        (select u.email from auth.users u where u.id = auth.uid()),
+        ''
+      ))
   );
 $$;
 
@@ -351,29 +355,22 @@ create policy "layers: leitura espelha visibilidade do relato"
     )
   );
 
+drop policy if exists "layers: autor adiciona nota propria" on public.story_layers;
 create policy "layers: autor adiciona nota propria"
   on public.story_layers for insert
   with check (
     author_id = auth.uid()
     and layer_type = 'author_note'
-    and exists (
-      select 1 from public.stories s
-      where s.id = story_layers.story_id
-        and s.author_id = auth.uid()
-    )
+    and public.is_story_author(story_layers.story_id)
   );
 
+drop policy if exists "layers: contraparte aprovada adiciona complemento" on public.story_layers;
 create policy "layers: contraparte aprovada adiciona complemento"
   on public.story_layers for insert
   with check (
     author_id = auth.uid()
     and layer_type = 'counterpart_complement'
-    and exists (
-      select 1 from public.story_citations c
-      where c.story_id = story_layers.story_id
-        and c.counterpart_profile_id = auth.uid()
-        and c.status = 'approved'
-    )
+    and public.is_approved_counterpart(story_layers.story_id)
   );
 
 create policy "layers: autor apaga a propria camada"
@@ -469,15 +466,15 @@ select
   c.invited_at,
   c.expires_at,
   c.responded_at,
-  c.note_to_author,
+  case
+    when public.is_story_author(c.story_id) then c.note_to_author
+    else null
+  end as note_to_author,
   c.counterpart_profile_id,
   c.created_at,
   case
     when c.status = 'approved' then c.name
-    when exists (
-      select 1 from public.stories s
-      where s.id = c.story_id and s.author_id = auth.uid()
-    ) then c.name
+    when public.is_story_author(c.story_id) then c.name
     else c.anonymized_label
   end as display_name
 from public.story_citations c
@@ -529,8 +526,7 @@ as $$
   join public.stories s on s.id = c.story_id
   join public.profiles p on p.id = s.author_id
   where c.invite_token = p_token
-    and c.status = 'pending'
-    and c.expires_at > now();
+    and ((c.status = 'pending' and c.expires_at > now()) or c.status = 'approved');
 $$;
 
 -- Resposta da contraparte: approve | decline | request_adjust
@@ -593,6 +589,12 @@ $$;
 
 grant execute on function public.get_invite_context(text) to anon, authenticated;
 grant execute on function public.respond_to_invite(text, text, text) to anon, authenticated;
+grant execute on function public.is_story_author(uuid) to authenticated;
+grant execute on function public.can_cite_directly(uuid) to authenticated;
+grant execute on function public.is_trusted_heir(uuid) to authenticated;
+grant execute on function public.is_approved_counterpart(uuid) to authenticated;
+grant execute on function public.is_legacy_released(uuid) to authenticated;
+grant execute on function public.can_read_story(public.stories) to anon, authenticated;
 
 -- ===========================================================================
 -- GRANTS — expõe as tabelas ao Data API (RLS continua filtrando as linhas)
@@ -781,6 +783,7 @@ begin
 end;
 $$;
 
+grant execute on function public.get_who_invite_context(text) to anon, authenticated;
 grant execute on function public.submit_who_contribution(text, text, text, text, text) to anon, authenticated;
 
 grant select, insert, update, delete on public.who_invites to authenticated;

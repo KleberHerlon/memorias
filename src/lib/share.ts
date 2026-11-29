@@ -31,9 +31,12 @@ export function whatsappInviteLink(args: InviteShareArgs): string {
   return `https://wa.me/?text=${encodeURIComponent(buildInviteTemplates(args).whatsapp)}`
 }
 
-export function mailtoInviteLink(args: InviteShareArgs): string {
+export function mailtoInviteLink(
+  args: InviteShareArgs & { to?: string | null },
+): string {
   const subject = 'Você foi citado(a) em uma história no Memórias'
-  return `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(
+  const recipient = args.to ? encodeURIComponent(args.to) : ''
+  return `mailto:${recipient}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(
     buildInviteTemplates(args).email,
   )}`
 }

@@ -116,6 +116,9 @@ export function Invite() {
                 <p className="mt-1 font-sans text-sm text-ink-soft">
                   Seu nome agora aparece no relato.
                 </p>
+                <Link to={`/relato/${ctx.story_id}`} className="mt-5 inline-block">
+                  <Button type="button">Ler relato e contar minha versão</Button>
+                </Link>
               </>
             )}
             {result === 'decline' && (
@@ -136,6 +139,19 @@ export function Invite() {
                 </p>
               </>
             )}
+          </div>
+        ) : ctx.citation_status === 'approved' ? (
+          <div className="rounded-xl border border-line bg-surface p-8 text-center sm:p-10">
+            <Check className="mx-auto mb-3 h-8 w-8 text-sage-ink" />
+            <p className="font-medium">
+              Você já aprovou sua participação nesta história.
+            </p>
+            <p className="mt-1 font-sans text-sm text-ink-soft">
+              Seu nome já aparece no relato e você pode adicionar a sua versão.
+            </p>
+            <Link to={`/relato/${ctx.story_id}`} className="mt-5 inline-block">
+              <Button type="button">Ler relato e contar minha versão</Button>
+            </Link>
           </div>
         ) : (
           <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-[0_1px_3px_rgba(30,36,43,0.04)]">

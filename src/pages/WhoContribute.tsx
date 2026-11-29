@@ -141,8 +141,9 @@ export function WhoContribute() {
             <WaxSeal size={42} />
             <span className="font-serif text-3xl font-semibold">Memórias</span>
           </Link>
-          <p className="mt-1 font-sans text-sm text-ink-soft">
-            Compartilhe sua memória sobre alguém.
+          <p className="mx-auto mt-2 max-w-md font-serif text-base italic leading-relaxed text-ink-soft">
+            “A nossa história está espalhada na memória de muita gente. Aqui é o
+            lugar de juntar cada pedaço.”
           </p>
         </div>
 

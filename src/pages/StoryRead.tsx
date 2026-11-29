@@ -10,6 +10,7 @@ import {
   Printer,
   Send,
   Share2,
+  Trash2,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import type {
@@ -24,6 +25,7 @@ import {
   Badge,
   Button,
   Field,
+  IconButton,
   VisibilityIcon,
   inputClass,
 } from '../components/ui'
@@ -170,9 +172,13 @@ export function StoryRead() {
   const isAuthor = story.author_id === user?.id
   const left = daysUntil(story.locked_at)
   const frozen = left !== null && left <= 0
-  const approvedForMe = citations.some(
-    (c) => c.status === 'approved' && c.counterpart_profile_id === user?.id,
-  )
+  const approvedForMe =
+    Boolean(user) &&
+    citations.some(
+      (c) => c.status === 'approved' && c.counterpart_profile_id === user!.id,
+    )
+  const directPublicCitations = citations.filter((c) => !c.layer_id)
+  const directAuthorCitations = authorCitations.filter((c) => !c.layer_id)
 
   return (
     <article>
@@ -301,47 +307,40 @@ export function StoryRead() {
           </h2>
           <ul className="space-y-3">
             {layers.map((l) => (
-              <li
+              <LayerCard
                 key={l.id}
-                className={`rounded-r-xl border border-l-2 border-line bg-paper/45 p-4 ${
-                  l.layer_type === 'author_note'
-                    ? 'border-l-brand/70'
-                    : 'border-l-sage-ink'
-                }`}
-              >
-                <p className="mb-1.5 font-sans text-xs font-medium uppercase tracking-wide text-ink-soft">
-                  {l.layer_type === 'author_note'
-                    ? 'Nota do autor'
-                    : 'Complemento da contraparte'}{' '}
-                  · {l.profiles?.display_name || 'Anônimo'} ·{' '}
-                  {formatDate(l.created_at)}
-                </p>
-                <p className="whitespace-pre-wrap leading-relaxed text-ink">
-                  {l.body}
-                </p>
-                <LayerCitations layerId={l.id} citations={authorCitations} />
-              </li>
+                layer={l}
+                canDelete={Boolean(user && l.author_id === user.id)}
+                isAuthor={isAuthor}
+                authorName={authorName}
+                storyTitle={story.title}
+                authorCitations={authorCitations}
+                citations={citations}
+                onDeleted={reloadCitations}
+              />
             ))}
           </ul>
         </section>
       )}
 
-      {citations.length > 0 && (
+      {(isAuthor
+        ? directAuthorCitations.length > 0
+        : directPublicCitations.length > 0) && (
         <section className="mt-8">
           <h2 className="mb-3 font-serif text-lg font-semibold">Citados</h2>
           <ul className="space-y-2">
             {isAuthor
-              ? authorCitations
-                  .filter((c) => !c.layer_id)
-                  .map((c) => (
-                    <AuthorCitationRow
-                      key={c.id}
-                      citation={c}
-                      authorName={authorName}
-                      storyTitle={story.title}
-                    />
-                  ))
-              : citations.map((c) => <CitationRow key={c.id} citation={c} />)}
+              ? directAuthorCitations.map((c) => (
+                  <AuthorCitationRow
+                    key={c.id}
+                    citation={c}
+                    authorName={authorName}
+                    storyTitle={story.title}
+                  />
+                ))
+              : directPublicCitations.map((c) => (
+                  <CitationRow key={c.id} citation={c} />
+                ))}
           </ul>
         </section>
       )}
@@ -380,21 +379,151 @@ export function StoryRead() {
   )
 }
 
+function LayerCard({
+  layer: l,
+  canDelete,
+  isAuthor,
+  authorName,
+  storyTitle,
+  authorCitations,
+  citations,
+  onDeleted,
+}: {
+  layer: LayerWithAuthor
+  canDelete: boolean
+  isAuthor: boolean
+  authorName: string
+  storyTitle: string
+  authorCitations: StoryCitation[]
+  citations: StoryCitationPublic[]
+  onDeleted: () => void
+}) {
+  const [confirming, setConfirming] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [error, setError] = useState('')
+
+  async function removeLayer() {
+    setDeleting(true)
+    setError('')
+    const { error: err } = await supabase
+      .from('story_layers')
+      .delete()
+      .eq('id', l.id)
+    setDeleting(false)
+    if (err) {
+      setError(err.message)
+      return
+    }
+    onDeleted()
+  }
+
+  return (
+    <li
+      className={`rounded-r-xl border border-l-2 border-line bg-paper/45 p-4 ${
+        l.layer_type === 'author_note'
+          ? 'border-l-brand/70'
+          : 'border-l-sage-ink'
+      }`}
+    >
+      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+        <p className="font-sans text-xs font-medium uppercase tracking-wide text-ink-soft">
+          {l.layer_type === 'author_note'
+            ? 'Nota do autor'
+            : 'Complemento da contraparte'}{' '}
+          · {l.profiles?.display_name || 'Anônimo'} ·{' '}
+          {formatDate(l.created_at)}
+        </p>
+        {canDelete &&
+          (confirming ? (
+            <div className="no-print flex flex-wrap items-center gap-1.5">
+              <Button
+                type="button"
+                variant="danger"
+                disabled={deleting}
+                onClick={removeLayer}
+              >
+                {deleting ? 'Excluindo…' : 'Confirmar exclusão'}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={deleting}
+                onClick={() => setConfirming(false)}
+              >
+                Cancelar
+              </Button>
+            </div>
+          ) : (
+            <IconButton
+              label="Excluir"
+              tone="danger"
+              className="no-print"
+              onClick={() => setConfirming(true)}
+            >
+              <Trash2 className="h-4 w-4" />
+            </IconButton>
+          ))}
+      </div>
+      <p className="whitespace-pre-wrap leading-relaxed text-ink">{l.body}</p>
+      {error && (
+        <p role="alert" className="mt-2 font-sans text-xs text-red-700">
+          {error}
+        </p>
+      )}
+      <LayerCitations
+        layerId={l.id}
+        isAuthor={isAuthor}
+        authorName={authorName}
+        storyTitle={storyTitle}
+        authorCitations={authorCitations}
+        citations={citations}
+      />
+    </li>
+  )
+}
+
 function LayerCitations({
   layerId,
+  isAuthor,
+  authorName,
+  storyTitle,
+  authorCitations,
   citations,
 }: {
   layerId: string
-  citations: StoryCitation[]
+  isAuthor: boolean
+  authorName: string
+  storyTitle: string
+  authorCitations: StoryCitation[]
+  citations: StoryCitationPublic[]
 }) {
+  if (isAuthor) {
+    const linked = authorCitations.filter((c) => c.layer_id === layerId)
+    if (linked.length === 0) return null
+    return (
+      <ul className="mt-3 space-y-2 border-t border-line pt-3">
+        {linked.map((c) => (
+          <AuthorCitationRow
+            key={c.id}
+            citation={c}
+            authorName={authorName}
+            storyTitle={storyTitle}
+          />
+        ))}
+      </ul>
+    )
+  }
+
   const linked = citations.filter((c) => c.layer_id === layerId)
   if (linked.length === 0) return null
   return (
     <ul className="mt-3 space-y-1.5 border-t border-line pt-2.5">
       {linked.map((c) => (
         <li key={c.id} className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="font-medium break-words">{c.name}</span>
-          <CitationStatusBadge status={c.status} />
+          <span className="min-w-0 font-medium break-words">
+            {c.display_name}
+          </span>
+          <CitationStatusBadge status={c.effective_status} />
         </li>
       ))}
     </ul>
@@ -465,6 +594,12 @@ function AuthorCitationRow({
           {expiringSoon && (
             <p className="mt-1 font-sans text-xs font-medium text-brand-ink">
               Expira em breve — reenvie o lembrete se desejar.
+            </p>
+          )}
+          {c.note_to_author && (
+            <p className="mt-2 rounded-lg border border-amber-300/70 bg-amber-50/80 px-3 py-2 font-sans text-xs leading-relaxed text-amber-950">
+              <strong>Pedido de ajuste enviado por {c.name}:</strong> “
+              {c.note_to_author}”
             </p>
           )}
         </div>

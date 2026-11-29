@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, NavLink, Outlet } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { LogOut } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { WaxSeal } from './WaxSeal'
@@ -15,23 +15,29 @@ const navLinkClass = ({ isActive }: { isActive: boolean }) =>
 
 export function Layout() {
   const { user, profile, signOut } = useAuth()
+  const { pathname } = useLocation()
   const [pendingCount, setPendingCount] = useState(0)
 
   useEffect(() => {
     if (!user) return
     let cancelled = false
-    supabase
-      .from('who_contributions')
-      .select('id', { count: 'exact', head: true })
-      .eq('owner_id', user.id)
-      .eq('status', 'pending')
-      .then(({ count }) => {
-        if (!cancelled) setPendingCount(count ?? 0)
-      })
+    const loadPending = () => {
+      supabase
+        .from('who_contributions')
+        .select('id', { count: 'exact', head: true })
+        .eq('owner_id', user.id)
+        .eq('status', 'pending')
+        .then(({ count }) => {
+          if (!cancelled) setPendingCount(count ?? 0)
+        })
+    }
+    loadPending()
+    window.addEventListener('memorias:who-updated', loadPending)
     return () => {
       cancelled = true
+      window.removeEventListener('memorias:who-updated', loadPending)
     }
-  }, [user])
+  }, [user, pathname])
 
   const activePending = user ? pendingCount : 0
 

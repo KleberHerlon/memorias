@@ -350,7 +350,7 @@ function StoryWriteInner({
     }
 
     setSaving(false)
-    navigate(isEdit && id ? `/relato/${id}` : `/relato/${targetStoryId}/editar`)
+    navigate(`/relato/${targetStoryId}`)
   }
 
   if (loading) {
@@ -625,6 +625,12 @@ function ExistingCitation({
               <Badge>Anonimizado</Badge>
             )}
           </div>
+          {c.note_to_author && (
+            <p className="mt-2 rounded-lg border border-amber-300/70 bg-amber-50/80 px-3 py-2 font-sans text-xs leading-relaxed text-amber-950">
+              <strong>Pedido de ajuste enviado por {c.name}:</strong> “
+              {c.note_to_author}”
+            </p>
+          )}
         </div>
 
         {pending && left !== null && left > 0 && (
