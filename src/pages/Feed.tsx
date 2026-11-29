@@ -7,6 +7,7 @@ import { CATEGORIES, CATEGORY_LABELS, VISIBILITY_LABELS } from '../lib/constants
 import { formatDate, daysUntil } from '../lib/dates'
 import { Badge, Button, inputClass } from '../components/ui'
 import { WhoInviteComposer } from '../components/WhoInviteComposer'
+import { WaxSealMark } from '../components/WaxSealMark'
 import { useAuth } from '../context/AuthContext'
 
 type FeedStory = Story & { profiles: { display_name: string } | null }
@@ -84,17 +85,20 @@ export function Feed() {
         {user ? (
           <>
             <div className="mt-5 overflow-hidden rounded-xl border border-brand/25 bg-gradient-to-br from-brand-soft to-paper p-5 sm:p-6">
-              <div className="mb-4">
-                <p className="text-xs font-medium uppercase tracking-widest text-brand">
-                  Quem sou eu
-                </p>
-                <h2 className="mt-1 font-serif text-xl font-semibold leading-snug">
-                  Quem sou eu — pela memória de quem caminhou com você
-                </h2>
-                <p className="mt-2 max-w-lg text-sm text-ink-soft">
-                  Peça para amigos, familiares ou colegas registrarem uma lembrança
-                  sobre você ou sobre algo que viveram juntos.
-                </p>
+              <div className="mb-4 flex items-start gap-3">
+                <WaxSealMark size={30} className="mt-0.5 shrink-0" />
+                <div>
+                  <p className="text-xs font-medium uppercase tracking-widest text-brand">
+                    Quem sou eu
+                  </p>
+                  <h2 className="mt-1 font-serif text-xl font-semibold leading-snug">
+                    Quem sou eu — pela memória de quem caminhou com você
+                  </h2>
+                  <p className="mt-2 max-w-lg text-sm text-ink-soft">
+                    Peça para amigos, familiares ou colegas registrarem uma
+                    lembrança sobre você ou sobre algo que viveram juntos.
+                  </p>
+                </div>
               </div>
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                 <Button onClick={() => setShowInvite(true)}>
