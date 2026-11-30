@@ -59,8 +59,8 @@ export function WhoInviteComposer({
           aria-live="polite"
           className="rounded-lg border border-sage/30 bg-sage-soft px-3.5 py-2.5 font-sans text-sm text-sage-ink"
         >
-          Link de convite gerado — vale por {INVITE_DAYS} dias. Compartilhe
-          agora:
+          Link de convite gerado — vale por {INVITE_DAYS} dias e pode ser
+          enviado para várias pessoas. Compartilhe agora:
         </p>
         <WhoShareButtons invite={created} />
         <Button type="button" variant="secondary" onClick={reset}>
@@ -72,12 +72,15 @@ export function WhoInviteComposer({
 
   return (
     <div className="space-y-4">
-      <Field label="Para quem (opcional)">
+      <Field
+        label="Para quem (opcional)"
+        hint="Deixe em branco ou informe um grupo para compartilhar o mesmo link com várias pessoas."
+      >
         <input
           value={guestName}
           onChange={(e) => setGuestName(e.target.value)}
           className={inputClass}
-          placeholder="Nome da pessoa que vai escrever"
+          placeholder="Nome de uma pessoa ou grupo (ex.: Família, Amigos)"
         />
       </Field>
 

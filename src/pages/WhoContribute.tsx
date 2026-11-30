@@ -172,6 +172,22 @@ export function WhoContribute() {
               {ctx.owner_name} receberá a sua memória com carinho. Obrigado por
               fazer parte dessa história.
             </p>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setGuestName('')
+                setRelationship('')
+                setContextNote('')
+                setBody('')
+                setDraftSaved(false)
+                setError('')
+                setDone(false)
+              }}
+              className="mt-5"
+            >
+              <Feather className="h-4 w-4" /> Enviar outra memória
+            </Button>
           </div>
         ) : (
           <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-[0_1px_3px_rgba(30,36,43,0.04)]">

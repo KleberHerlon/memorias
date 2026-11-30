@@ -686,7 +686,7 @@ as $$
   select exists (
     select 1 from public.who_invites w
     where w.invite_token = p_token
-      and w.status = 'pending'
+      and w.status <> 'expired'
       and w.expires_at > now()
   );
 $$;
@@ -736,7 +736,7 @@ as $$
   from public.who_invites w
   join public.profiles p on p.id = w.owner_id
   where w.invite_token = p_token
-    and w.status = 'pending'
+    and w.status <> 'expired'
     and w.expires_at > now();
 $$;
 
@@ -763,7 +763,7 @@ begin
   select * into v_invite
   from public.who_invites
   where invite_token = p_token
-    and status = 'pending'
+    and status <> 'expired'
     and expires_at > now()
   for update;
 
@@ -785,13 +785,14 @@ begin
   returning * into v_contrib;
 
   update public.who_invites
-  set status = 'submitted', responded_at = now()
+  set status = 'pending', responded_at = now()
   where id = v_invite.id;
 
   return v_contrib;
 end;
 $$;
 
+grant execute on function public.validate_who_token(text) to anon, authenticated;
 grant execute on function public.get_who_invite_context(text) to anon, authenticated;
 grant execute on function public.submit_who_contribution(text, text, text, text, text) to anon, authenticated;
 

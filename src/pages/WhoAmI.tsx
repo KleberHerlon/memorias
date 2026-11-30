@@ -118,6 +118,10 @@ export function WhoAmI() {
   }
 
   const pendingCount = contribs.filter((c) => c.status === 'pending').length
+  const responseCounts = new Map<string, number>()
+  for (const c of contribs) {
+    responseCounts.set(c.invite_id, (responseCounts.get(c.invite_id) ?? 0) + 1)
+  }
 
   return (
     <div className="space-y-6">
@@ -162,8 +166,8 @@ export function WhoAmI() {
               Compartilhe sua memória sobre mim
             </h2>
             <p className="font-sans text-sm leading-relaxed text-ink-soft">
-              Gere um link exclusivo (válido por {INVITE_DAYS} dias) e convide
-              alguém a escrever uma lembrança sobre você.
+              Gere um link (válido por {INVITE_DAYS} dias) e convide uma ou
+              várias pessoas para escrever lembranças sobre você.
             </p>
           </div>
         </div>
@@ -177,8 +181,8 @@ export function WhoAmI() {
           Convites enviados
         </h2>
         <p className="mb-4 font-sans text-sm text-ink-soft">
-          Cada convite vale por {INVITE_DAYS} dias e pode ser compartilhado até
-          ser respondido.
+          Cada convite vale por {INVITE_DAYS} dias, pode ser enviado para
+          várias pessoas e continua aceitando respostas até o fim do prazo.
         </p>
 
         {invites.length === 0 ? (
@@ -188,7 +192,12 @@ export function WhoAmI() {
         ) : (
           <ul className="space-y-3">
             {invites.map((inv) => (
-              <InviteRow key={inv.id} invite={inv} onRemove={removeInvite} />
+              <InviteRow
+                key={inv.id}
+                invite={inv}
+                responseCount={responseCounts.get(inv.id) ?? 0}
+                onRemove={removeInvite}
+              />
             ))}
           </ul>
         )}
@@ -228,15 +237,17 @@ export function WhoAmI() {
 
 function InviteRow({
   invite,
+  responseCount,
   onRemove,
 }: {
   invite: WhoInvite
+  responseCount: number
   onRemove: (id: string) => void
 }) {
   const [confirming, setConfirming] = useState(false)
   const left = daysUntil(invite.expires_at)
-  const expired = invite.status === 'pending' && left !== null && left <= 0
-  const shareable = invite.status === 'pending' && !expired
+  const expired = invite.status === 'expired' || (left !== null && left <= 0)
+  const shareable = !expired
   const expiringSoon = shareable && left !== null && left <= 4
 
   return (
@@ -244,19 +255,22 @@ function InviteRow({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
           <span className="font-medium break-words">
-            {invite.guest_name || 'Convite anônimo'}
+            {invite.guest_name || 'Convite aberto'}
           </span>
           <div className="mt-1 flex flex-wrap items-center gap-2">
-            {invite.status === 'pending' && !expired && (
-              <Badge tone="warn">
-                Aguardando — {left} {plural(left ?? 0, 'dia')} restantes
+            {!expired ? (
+              <Badge tone={responseCount > 0 ? 'sage' : 'warn'}>
+                Ativo — {left} {plural(left ?? 0, 'dia')}{' '}
+                {plural(left ?? 0, 'restante')}
+              </Badge>
+            ) : (
+              <Badge>Expirado</Badge>
+            )}
+            {responseCount > 0 && (
+              <Badge tone="sage">
+                {responseCount} {plural(responseCount, 'resposta')}
               </Badge>
             )}
-            {invite.status === 'pending' && expired && <Badge>Expirado</Badge>}
-            {invite.status === 'submitted' && (
-              <Badge tone="sage">Respondido</Badge>
-            )}
-            {invite.status === 'expired' && <Badge>Expirado</Badge>}
             <span className="font-sans text-xs text-ink-soft">
               {WHO_TONES.find((t) => t.id === invite.tone)?.label}
             </span>
