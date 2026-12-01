@@ -90,8 +90,8 @@ export function Sobre() {
             </h3>
             <p className="mt-1 leading-relaxed text-ink-soft">
               Preservação de memórias, trajetórias e registros de vida com
-              privacidade configurável em três níveis: público, família/citados
-              e cofre de legado.
+              privacidade configurável em quatro níveis: público, família/citados,
+              privado e cofre de legado.
             </p>
           </div>
           <div className="rounded-xl border border-line bg-surface p-5">

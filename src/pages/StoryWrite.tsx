@@ -540,7 +540,8 @@ function StoryWriteInner({
         {frozen && (
           <p className="mt-2 font-sans text-sm font-medium text-brand-ink">
             Este relato já foi congelado em {formatDate(lockedAt)}. O texto
-            original não pode mais ser alterado.
+            original não pode mais ser alterado, mas você ainda pode ajustar a
+            privacidade, categoria e época a qualquer momento.
           </p>
         )}
       </header>

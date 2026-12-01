@@ -24,6 +24,7 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: 'todos', label: 'Todos' },
   { id: 'public', label: 'Públicos' },
   { id: 'family_cited', label: 'Família' },
+  { id: 'private', label: 'Privados' },
   { id: 'legacy_vault', label: 'Cofre' },
 ]
 
@@ -227,22 +228,26 @@ export function Feed() {
           <h2 className="font-serif text-lg font-semibold text-ink">
             {filter === 'legacy_vault'
               ? 'Seu cofre de legado ainda está em silêncio'
-              : filter === 'family_cited'
-                ? 'Nenhuma memória compartilhada com a família por aqui'
-                : hasActiveFilters && stories.length > 0
-                  ? 'Nenhuma memória encontrada neste recorte'
-                  : 'Ainda não há memórias por aqui'}
+              : filter === 'private'
+                ? 'Nenhuma memória privada no momento'
+                : filter === 'family_cited'
+                  ? 'Nenhuma memória compartilhada com a família por aqui'
+                  : hasActiveFilters && stories.length > 0
+                    ? 'Nenhuma memória encontrada neste recorte'
+                    : 'Ainda não há memórias por aqui'}
           </h2>
           <p className="mx-auto mt-2 max-w-md font-sans text-sm leading-relaxed text-ink-soft">
             {filter === 'legacy_vault'
               ? 'O Cofre guarda cartas e memórias íntimas para o futuro. Só você vê agora — e seus herdeiros de confiança quando você passar o bastão.'
-              : filter === 'family_cited'
-                ? 'Relatos marcados como Família e citados ficam reservados a você, às pessoas citadas que aprovarem e aos seus herdeiros.'
-                : hasActiveFilters && stories.length > 0
-                  ? 'Nenhuma história corresponde aos filtros selecionados no momento.'
-                  : user
-                    ? 'Comece por uma lembrança simples — um almoço de domingo, uma viagem ou alguém que marcou sua caminhada.'
-                    : 'Entre na sua conta para guardar suas primeiras lembranças ou ler os relatos compartilhados com você.'}
+              : filter === 'private'
+                ? 'Relatos marcados como Privado ficam visíveis apenas para você — nem citados nem herdeiros têm acesso.'
+                : filter === 'family_cited'
+                  ? 'Relatos marcados como Família e citados ficam reservados a você, às pessoas citadas que aprovarem e aos seus herdeiros.'
+                  : hasActiveFilters && stories.length > 0
+                    ? 'Nenhuma história corresponde aos filtros selecionados no momento.'
+                    : user
+                      ? 'Comece por uma lembrança simples — um almoço de domingo, uma viagem ou alguém que marcou sua caminhada.'
+                      : 'Entre na sua conta para guardar suas primeiras lembranças ou ler os relatos compartilhados com você.'}
           </p>
           <div className="mt-5 flex flex-wrap justify-center gap-2">
             {hasActiveFilters && stories.length > 0 ? (

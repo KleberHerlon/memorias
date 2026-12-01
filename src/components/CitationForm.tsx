@@ -116,17 +116,21 @@ export function CitationForm({
               <option value="copy">Copiar link</option>
             </select>
           </Field>
-          {d.contact_channel === 'email' && (
-            <Field label="E-mail da pessoa">
-              <input
-                type="email"
-                value={d.contact_email}
-                onChange={(e) => onChange({ contact_email: e.target.value })}
-                className={inputClass}
-                placeholder="email@exemplo.com"
-              />
-            </Field>
-          )}
+          <Field
+            label={
+              d.contact_channel === 'email'
+                ? 'E-mail da pessoa'
+                : 'E-mail (opcional — notifica no app se já tiver conta)'
+            }
+          >
+            <input
+              type="email"
+              value={d.contact_email}
+              onChange={(e) => onChange({ contact_email: e.target.value })}
+              className={inputClass}
+              placeholder="email@exemplo.com"
+            />
+          </Field>
           <Field
             label="Se a pessoa recusar"
             hint="Define o que acontece com o nome dela."

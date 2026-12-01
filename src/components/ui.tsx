@@ -1,5 +1,5 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
-import { Globe, Lock, Users } from 'lucide-react'
+import { EyeOff, Globe, Lock, Users } from 'lucide-react'
 import type { Visibility } from '../lib/types'
 
 type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger'
@@ -83,6 +83,7 @@ export function VisibilityIcon({
 }) {
   if (visibility === 'public') return <Globe className={className} aria-hidden="true" />
   if (visibility === 'family_cited') return <Users className={className} aria-hidden="true" />
+  if (visibility === 'private') return <EyeOff className={className} aria-hidden="true" />
   return <Lock className={className} aria-hidden="true" />
 }
 

@@ -49,6 +49,56 @@ body {
   line-height: 1.9;
 }
 
+@keyframes envelope-arrive {
+  0% {
+    opacity: 0;
+    transform: translate3d(-40vw, -36vh, 0) scale(0.46) rotate(-16deg);
+  }
+  32% {
+    opacity: 1;
+    transform: translate3d(-14vw, -12vh, 0) scale(0.76) rotate(-6deg);
+  }
+  62% {
+    opacity: 1;
+    transform: translate3d(4vw, 2.5vh, 0) scale(1.02) rotate(3.5deg);
+  }
+  82% {
+    opacity: 1;
+    transform: translate3d(-1vw, -0.6vh, 0) scale(0.995) rotate(-1deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes envelope-shadow-arrive {
+  0% {
+    opacity: 0;
+    transform: translate3d(-30vw, 16vh, 0) scale(0.4);
+  }
+  35% {
+    opacity: 0.18;
+    transform: translate3d(-10vw, 6vh, 0) scale(0.72);
+  }
+  65% {
+    opacity: 0.36;
+    transform: translate3d(2.5vw, 1.2vh, 0) scale(1.04);
+  }
+  100% {
+    opacity: 0.45;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-envelope-arrive {
+  animation: envelope-arrive 2.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-envelope-shadow {
+  animation: envelope-shadow-arrive 2.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

@@ -6,6 +6,7 @@ import type { InviteContext } from '../lib/types'
 import { CATEGORY_LABELS, INVITE_DAYS } from '../lib/constants'
 import { formatDate } from '../lib/dates'
 import { Badge, Button, Field, inputClass } from '../components/ui'
+import { EnvelopeIntro } from '../components/EnvelopeIntro'
 import { WaxSeal } from '../components/WaxSeal'
 import { useAuth } from '../context/AuthContext'
 
@@ -76,6 +77,21 @@ export function Invite() {
 
   return (
     <div className="min-h-screen bg-paper px-4 py-8 text-ink sm:py-10">
+      {!loading &&
+        !missing &&
+        ctx &&
+        ctx.citation_status === 'pending' &&
+        !result &&
+        token && (
+          <EnvelopeIntro
+            key={token}
+            storageKey={`memorias:envelope:cite:${token}`}
+            senderName={ctx.author_name || 'Alguém'}
+            recipientName={ctx.citation_name}
+            headline={`“${ctx.story_title}”`}
+            caption="Uma carta com uma memória chegou para você…"
+          />
+        )}
       <div className="mx-auto max-w-2xl">
         <div className="mb-6 text-center">
           <Link

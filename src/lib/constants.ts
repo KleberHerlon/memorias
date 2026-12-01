@@ -21,6 +21,11 @@ export const VISIBILITIES: { id: Visibility; label: string; hint: string }[] = [
     hint: 'Autor, citados aprovados e herdeiros de confiança.',
   },
   {
+    id: 'private',
+    label: 'Privado',
+    hint: 'Somente você pode ler — oculto de todos, inclusive herdeiros.',
+  },
+  {
     id: 'legacy_vault',
     label: 'Cofre de legado',
     hint: 'Só você hoje; liberado aos herdeiros no futuro.',

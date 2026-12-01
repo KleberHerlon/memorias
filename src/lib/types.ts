@@ -1,4 +1,4 @@
-export type Visibility = 'public' | 'family_cited' | 'legacy_vault'
+export type Visibility = 'public' | 'family_cited' | 'private' | 'legacy_vault'
 
 export type PhotoVisibility = 'story' | 'author_cited'
 
@@ -21,7 +21,57 @@ export type CitationStatus =
 
 export type ContactChannel = 'whatsapp' | 'email' | 'copy'
 export type DeclineAction = 'anonymize' | 'return_for_review'
-export type LayerType = 'author_note' | 'counterpart_complement'
+export type LayerType = 'author_note' | 'counterpart_complement' | 'reader_comment'
+
+export type NotificationType =
+  | 'cited_in_story'
+  | 'citation_approved'
+  | 'citation_declined'
+  | 'citation_adjust_requested'
+  | 'story_reply'
+  | 'author_note'
+  | 'interaction_request'
+  | 'interaction_approved'
+  | 'interaction_declined'
+  | 'who_contribution'
+
+export interface AppNotification {
+  id: string
+  user_id: string
+  actor_id: string | null
+  type: NotificationType
+  title: string
+  body: string | null
+  link: string
+  story_id: string | null
+  read_at: string | null
+  created_at: string
+}
+
+export type InteractionStatus = 'pending' | 'approved' | 'declined'
+
+export interface InteractionApproval {
+  id: string
+  request_id: string
+  approver_id: string
+  role: 'author' | 'counterpart'
+  decision: InteractionStatus
+  decided_at: string | null
+  created_at: string
+  profiles?: { display_name: string } | null
+}
+
+export interface StoryInteractionRequest {
+  id: string
+  story_id: string
+  requester_id: string
+  message: string
+  status: InteractionStatus
+  created_at: string
+  resolved_at: string | null
+  profiles?: { display_name: string } | null
+  story_interaction_approvals?: InteractionApproval[]
+}
 
 export interface Profile {
   id: string

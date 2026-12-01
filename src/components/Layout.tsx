@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { LogOut } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { WaxSeal } from './WaxSeal'
+import { NotificationBell } from './NotificationBell'
 import { IconButton } from './ui'
 import { useAuth } from '../context/AuthContext'
 
@@ -87,6 +88,7 @@ export function Layout() {
                     {profile?.display_name || 'Perfil'}
                   </span>
                 </NavLink>
+                <NotificationBell />
                 <IconButton
                   label="Sair da conta"
                   onClick={signOut}

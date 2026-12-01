@@ -14,12 +14,18 @@ import {
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import type {
+  PhotoBucket,
   Story,
   StoryCitation,
   StoryCitationPublic,
   StoryLayer,
+  Visibility,
 } from '../lib/types'
-import { CATEGORY_LABELS, VISIBILITY_LABELS } from '../lib/constants'
+import {
+  CATEGORY_LABELS,
+  VISIBILITIES,
+  VISIBILITY_LABELS,
+} from '../lib/constants'
 import { daysUntil, formatDate, plural, readingMinutes } from '../lib/dates'
 import {
   Badge,
@@ -32,9 +38,15 @@ import {
 import { CitationForm, emptyCitation } from '../components/CitationForm'
 import type { CitationDraft } from '../components/CitationForm'
 import { CitationShareButtons } from '../components/CitationShare'
+import { StoryInteractions } from '../components/StoryInteractions'
 import { WaxSeal } from '../components/WaxSeal'
 import { useAuth } from '../context/AuthContext'
-import { resolveStoryPhotoUrl } from '../lib/photos'
+import {
+  choosePhotoBucket,
+  deleteStoryPhoto,
+  relocateStoryPhotoIfNeeded,
+  resolveStoryPhotoUrl,
+} from '../lib/photos'
 import { copyText, sendInviteEmail } from '../lib/share'
 
 type LayerWithAuthor = StoryLayer & { profiles: { display_name: string } | null }
@@ -52,6 +64,10 @@ export function StoryRead() {
   const [loadedId, setLoadedId] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [copiedLink, setCopiedLink] = useState(false)
+  const [editingVisibility, setEditingVisibility] = useState(false)
+  const [savingVisibility, setSavingVisibility] = useState(false)
+  const [visibilityError, setVisibilityError] = useState('')
+  const [visibilityNotice, setVisibilityNotice] = useState('')
   const [largeText, setLargeText] = useState(() => {
     try {
       return localStorage.getItem(READING_SIZE_KEY) === '1'
@@ -148,6 +164,87 @@ export function StoryRead() {
       setCopiedLink(true)
       setTimeout(() => setCopiedLink(false), 2500)
     }
+  }
+
+  async function changeVisibility(nextVisibility: Visibility) {
+    if (!story || savingVisibility || story.visibility === nextVisibility) {
+      setEditingVisibility(false)
+      return
+    }
+    setSavingVisibility(true)
+    setVisibilityError('')
+    setVisibilityNotice('')
+
+    let nextPhotoBucket: PhotoBucket | null = story.photo_bucket
+    let cleanupOldPhoto: { bucket: PhotoBucket; path: string } | null = null
+    let rollbackNewPhoto: { bucket: PhotoBucket; path: string } | null = null
+
+    try {
+      if (story.photo_bucket && story.photo_path) {
+        const desiredBucket = choosePhotoBucket(
+          nextVisibility,
+          story.photo_visibility,
+        )
+        if (desiredBucket !== story.photo_bucket) {
+          const relocated = await relocateStoryPhotoIfNeeded({
+            currentBucket: story.photo_bucket,
+            currentPath: story.photo_path,
+            targetBucket: desiredBucket,
+            deleteSource: false,
+          })
+          cleanupOldPhoto = {
+            bucket: story.photo_bucket,
+            path: story.photo_path,
+          }
+          rollbackNewPhoto = relocated
+          nextPhotoBucket = relocated.bucket
+        }
+      }
+    } catch (err) {
+      setVisibilityError(
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível atualizar a privacidade da foto.',
+      )
+      setSavingVisibility(false)
+      return
+    }
+
+    const { error: err } = await supabase
+      .from('stories')
+      .update({
+        visibility: nextVisibility,
+        photo_bucket: nextPhotoBucket,
+      })
+      .eq('id', story.id)
+
+    if (err) {
+      if (rollbackNewPhoto) {
+        await deleteStoryPhoto(rollbackNewPhoto.bucket, rollbackNewPhoto.path)
+      }
+      setVisibilityError(err.message)
+      setSavingVisibility(false)
+      return
+    }
+
+    if (cleanupOldPhoto) {
+      await deleteStoryPhoto(cleanupOldPhoto.bucket, cleanupOldPhoto.path)
+    }
+
+    setStory((prev) =>
+      prev
+        ? {
+            ...prev,
+            visibility: nextVisibility,
+            photo_bucket: nextPhotoBucket,
+          }
+        : prev,
+    )
+    setSavingVisibility(false)
+    setEditingVisibility(false)
+    setVisibilityNotice(
+      `Privacidade alterada para "${VISIBILITY_LABELS[nextVisibility]}".`,
+    )
   }
 
   const loading = Boolean(id) && loadedId !== id
@@ -260,6 +357,24 @@ export function StoryRead() {
               </Button>
             </Link>
           )}
+          {isAuthor && (
+            <Button
+              type="button"
+              variant="secondary"
+              aria-expanded={editingVisibility}
+              onClick={() => {
+                setEditingVisibility((v) => !v)
+                setVisibilityError('')
+              }}
+              className="no-print"
+            >
+              <VisibilityIcon
+                visibility={story.visibility}
+                className="h-4 w-4 shrink-0"
+              />
+              Privacidade
+            </Button>
+          )}
 
           <div
             role="group"
@@ -315,6 +430,81 @@ export function StoryRead() {
             <Printer className="h-4 w-4" /> Imprimir / PDF
           </Button>
         </div>
+
+        {isAuthor && visibilityNotice && (
+          <p
+            role="status"
+            aria-live="polite"
+            className="no-print mt-3 font-sans text-sm font-medium text-sage-ink"
+          >
+            {visibilityNotice}
+          </p>
+        )}
+
+        {isAuthor && editingVisibility && (
+          <div className="no-print mt-4 rounded-xl border border-line bg-surface p-4">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-serif text-base font-semibold text-ink">
+                  Alterar privacidade do relato
+                </h2>
+                <p className="font-sans text-xs text-ink-soft">
+                  Você pode mudar quem acessa esta memória a qualquer momento,
+                  mesmo após o congelamento do texto.
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={savingVisibility}
+                onClick={() => setEditingVisibility(false)}
+              >
+                Fechar
+              </Button>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {VISIBILITIES.map((v) => {
+                const active = story.visibility === v.id
+                return (
+                  <button
+                    key={v.id}
+                    type="button"
+                    disabled={savingVisibility}
+                    onClick={() => changeVisibility(v.id)}
+                    className={`flex min-h-11 items-start gap-3 rounded-lg border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:opacity-50 ${
+                      active
+                        ? 'border-brand bg-brand-soft/50'
+                        : 'border-line bg-paper/40 hover:border-brand/40 hover:bg-surface'
+                    }`}
+                  >
+                    <VisibilityIcon
+                      visibility={v.id}
+                      className="mt-0.5 h-4 w-4 shrink-0 text-brand-ink"
+                    />
+                    <span className="min-w-0 font-sans">
+                      <span className="block text-sm font-medium text-ink">
+                        {v.label}
+                        {active && (
+                          <span className="ml-1.5 text-xs font-normal text-brand-ink">
+                            (atual)
+                          </span>
+                        )}
+                      </span>
+                      <span className="block text-xs leading-relaxed text-ink-soft">
+                        {v.hint}
+                      </span>
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+            {visibilityError && (
+              <p role="alert" className="mt-2 font-sans text-xs text-red-700">
+                {visibilityError}
+              </p>
+            )}
+          </div>
+        )}
       </header>
 
       <div className="print-clean rounded-xl border border-line bg-surface p-5 shadow-[0_1px_3px_rgba(30,36,43,0.04)] sm:p-8">
@@ -363,14 +553,18 @@ export function StoryRead() {
       {layers.length > 0 && (
         <section className="mt-8">
           <h2 className="mb-3 font-serif text-lg font-semibold">
-            Notas e atualizações
+            Notas, complementos e comentários
           </h2>
           <ul className="space-y-3">
             {layers.map((l) => (
               <LayerCard
                 key={l.id}
                 layer={l}
-                canDelete={Boolean(user && l.author_id === user.id)}
+                canDelete={Boolean(
+                  user &&
+                    (l.author_id === user.id ||
+                      (isAuthor && l.layer_type === 'reader_comment')),
+                )}
                 isAuthor={isAuthor}
                 authorName={authorName}
                 storyTitle={story.title}
@@ -435,6 +629,14 @@ export function StoryRead() {
           <ComplementForm storyId={story.id} onAdded={reloadCitations} />
         </section>
       )}
+
+      <StoryInteractions
+        storyId={story.id}
+        storyTitle={story.title}
+        isAuthor={isAuthor}
+        approvedCounterpart={approvedForMe}
+        onCommentAdded={reloadCitations}
+      />
     </article>
   )
 }
@@ -482,14 +684,18 @@ function LayerCard({
       className={`rounded-r-xl border border-l-2 border-line bg-paper/45 p-4 ${
         l.layer_type === 'author_note'
           ? 'border-l-brand/70'
-          : 'border-l-sage-ink'
+          : l.layer_type === 'counterpart_complement'
+            ? 'border-l-sage-ink'
+            : 'border-l-ink-soft/60'
       }`}
     >
       <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
         <p className="font-sans text-xs font-medium uppercase tracking-wide text-ink-soft">
           {l.layer_type === 'author_note'
             ? 'Nota do autor'
-            : 'Complemento da contraparte'}{' '}
+            : l.layer_type === 'counterpart_complement'
+              ? 'Complemento da contraparte'
+              : 'Comentário de participante'}{' '}
           · {l.profiles?.display_name || 'Anônimo'} ·{' '}
           {formatDate(l.created_at)}
         </p>
