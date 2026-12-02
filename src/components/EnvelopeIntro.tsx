@@ -4,52 +4,37 @@ import { WaxSeal } from './WaxSeal'
 type EnvelopePhase = 'flying' | 'unsealing' | 'opening' | 'revealing' | 'done'
 
 interface EnvelopeIntroProps {
-  storageKey: string
+  storageKey?: string
   senderName: string
   recipientName?: string | null
   headline: string
   caption: string
 }
 
-function getInitialPhase(storageKey: string): EnvelopePhase {
+function getInitialPhase(): EnvelopePhase {
   if (typeof window === 'undefined') return 'done'
   try {
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      localStorage.setItem(storageKey, '1')
-      return 'done'
-    }
-    const forcePreview =
-      new URLSearchParams(window.location.search).get('carta') === '1'
-    if (!forcePreview && localStorage.getItem(storageKey) === '1') {
       return 'done'
     }
   } catch {
-    // ignore storage access issues and still allow intro once
+    // ignore media query issues and allow intro
   }
   return 'flying'
 }
 
 export function EnvelopeIntro({
-  storageKey,
   senderName,
   recipientName,
   headline,
   caption,
 }: EnvelopeIntroProps) {
-  const [phase, setPhase] = useState<EnvelopePhase>(() =>
-    getInitialPhase(storageKey),
-  )
+  const [phase, setPhase] = useState<EnvelopePhase>(() => getInitialPhase())
 
   const isDone = phase === 'done'
 
   useEffect(() => {
     if (isDone) return
-
-    try {
-      localStorage.setItem(storageKey, '1')
-    } catch {
-      // ignore storage failure
-    }
 
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
@@ -72,7 +57,7 @@ export function EnvelopeIntro({
       window.clearTimeout(t3)
       window.clearTimeout(t4)
     }
-  }, [isDone, storageKey])
+  }, [isDone])
 
   if (isDone) return null
 

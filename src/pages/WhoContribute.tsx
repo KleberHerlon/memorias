@@ -133,10 +133,9 @@ export function WhoContribute() {
 
   return (
     <div className="min-h-screen bg-paper px-4 py-8 text-ink sm:py-10">
-      {!loading && !missing && ctx && !done && !draftSaved && token && (
+      {!loading && !missing && ctx && !done && token && (
         <EnvelopeIntro
           key={token}
-          storageKey={`memorias:envelope:who:${token}`}
           senderName={ctx.owner_name || 'Alguém'}
           recipientName={ctx.guest_name}
           headline={

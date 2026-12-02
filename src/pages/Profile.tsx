@@ -4,15 +4,16 @@ import { Feather, KeyRound, LogOut, Shield, Trash2, UserPlus } from 'lucide-reac
 import { supabase } from '../lib/supabase'
 import type { Heir, WhoContribution } from '../lib/types'
 import { formatDate } from '../lib/dates'
-import { Button, Field, IconButton, inputClass } from '../components/ui'
+import { Button, Badge, Field, IconButton, inputClass } from '../components/ui'
 import { useAuth } from '../context/AuthContext'
 
 export function Profile() {
-  const { user, profile, refreshProfile, signOut } = useAuth()
+  const { user, profile, isAdmin, refreshProfile, signOut } = useAuth()
   const [draftName, setDraftName] = useState<string | null>(null)
   const [draftBio, setDraftBio] = useState<string | null>(null)
   const [heirs, setHeirs] = useState<Heir[]>([])
   const [confirmHeirId, setConfirmHeirId] = useState<string | null>(null)
+  const [confirmAboutMeId, setConfirmAboutMeId] = useState<string | null>(null)
   const [confirmBaton, setConfirmBaton] = useState(false)
   const [heirName, setHeirName] = useState('')
   const [heirEmail, setHeirEmail] = useState('')
@@ -143,10 +144,31 @@ export function Profile() {
     setConfirmHeirId(null)
   }
 
+  async function removeAboutMe(id: string) {
+    setError('')
+    const { error: err } = await supabase
+      .from('who_contributions')
+      .delete()
+      .eq('id', id)
+    if (err) {
+      setError(err.message)
+      return
+    }
+    setAboutMe((list) => list.filter((x) => x.id !== id))
+    setConfirmAboutMeId(null)
+  }
+
   return (
     <div className="space-y-6">
       <header>
-        <h1 className="font-serif text-2xl font-semibold">Perfil e herança</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="font-serif text-2xl font-semibold">Perfil e herança</h1>
+          {isAdmin && (
+            <Badge tone="brand">
+              <Shield className="h-3 w-3" /> Admin
+            </Badge>
+          )}
+        </div>
         <p className="mt-1 font-sans text-sm text-ink-soft">
           Sua linha do tempo pessoal e os guardiões do seu legado.
         </p>
@@ -375,13 +397,42 @@ export function Profile() {
                 <p className="whitespace-pre-wrap leading-relaxed text-ink">
                   {c.body}
                 </p>
-                <p className="mt-2 font-sans text-xs text-ink-soft">
-                  {c.guest_name || 'Anônimo'}
-                  {c.relationship && ` — ${c.relationship}`}
-                  {c.context_note && ` • ${c.context_note}`}
-                  {' · '}
-                  {formatDate(c.created_at)}
-                </p>
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-sans text-xs text-ink-soft">
+                    {c.guest_name || 'Anônimo'}
+                    {c.relationship && ` — ${c.relationship}`}
+                    {c.context_note && ` • ${c.context_note}`}
+                    {' · '}
+                    {formatDate(c.created_at)}
+                  </p>
+                  {confirmAboutMeId === c.id ? (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Button
+                        type="button"
+                        variant="danger"
+                        onClick={() => removeAboutMe(c.id)}
+                      >
+                        Confirmar
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        onClick={() => setConfirmAboutMeId(null)}
+                      >
+                        Cancelar
+                      </Button>
+                    </div>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="text-ink-soft hover:text-red-700"
+                      onClick={() => setConfirmAboutMeId(c.id)}
+                    >
+                      <Trash2 className="h-4 w-4" /> Excluir
+                    </Button>
+                  )}
+                </div>
               </li>
             ))}
           </ul>
@@ -391,7 +442,14 @@ export function Profile() {
       <section className="rounded-xl border border-line bg-surface p-5">
         <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
           <div>
-            <h2 className="font-serif text-base font-semibold">Sessão</h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="font-serif text-base font-semibold">Sessão</h2>
+              {isAdmin && (
+                <Badge tone="brand">
+                  <Shield className="h-3 w-3" /> Admin
+                </Badge>
+              )}
+            </div>
             <p className="font-sans text-xs text-ink-soft">
               Conectado como {user.email}
             </p>

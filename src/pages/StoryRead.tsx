@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
   Clock,
@@ -55,7 +55,8 @@ const READING_SIZE_KEY = 'memorias:reading-lg'
 
 export function StoryRead() {
   const { id } = useParams<{ id: string }>()
-  const { user } = useAuth()
+  const navigate = useNavigate()
+  const { user, isAdmin } = useAuth()
   const [story, setStory] = useState<Story | null>(null)
   const [authorName, setAuthorName] = useState('')
   const [layers, setLayers] = useState<LayerWithAuthor[]>([])
@@ -68,6 +69,9 @@ export function StoryRead() {
   const [savingVisibility, setSavingVisibility] = useState(false)
   const [visibilityError, setVisibilityError] = useState('')
   const [visibilityNotice, setVisibilityNotice] = useState('')
+  const [confirmDeleteStory, setConfirmDeleteStory] = useState(false)
+  const [deletingStory, setDeletingStory] = useState(false)
+  const [deleteStoryError, setDeleteStoryError] = useState('')
   const [largeText, setLargeText] = useState(() => {
     try {
       return localStorage.getItem(READING_SIZE_KEY) === '1'
@@ -245,6 +249,29 @@ export function StoryRead() {
     setVisibilityNotice(
       `Privacidade alterada para "${VISIBILITY_LABELS[nextVisibility]}".`,
     )
+  }
+
+  async function removeStory() {
+    if (!story || deletingStory) return
+    setDeletingStory(true)
+    setDeleteStoryError('')
+    if (story.photo_bucket && story.photo_path) {
+      try {
+        await deleteStoryPhoto(story.photo_bucket, story.photo_path)
+      } catch {
+        // best-effort photo cleanup
+      }
+    }
+    const { error: err } = await supabase
+      .from('stories')
+      .delete()
+      .eq('id', story.id)
+    setDeletingStory(false)
+    if (err) {
+      setDeleteStoryError(err.message)
+      return
+    }
+    navigate('/')
   }
 
   const loading = Boolean(id) && loadedId !== id
@@ -429,7 +456,51 @@ export function StoryRead() {
           >
             <Printer className="h-4 w-4" /> Imprimir / PDF
           </Button>
+          {isAdmin && (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setConfirmDeleteStory((v) => !v)
+                setDeleteStoryError('')
+              }}
+              className="no-print border-red-200 bg-red-50/70 text-red-700 hover:border-red-300 hover:bg-red-100/80"
+            >
+              <Trash2 className="h-4 w-4" /> Excluir mensagem
+            </Button>
+          )}
         </div>
+
+        {isAdmin && confirmDeleteStory && (
+          <div className="no-print mt-4 rounded-xl border border-red-200 bg-red-50/70 p-4">
+            <p className="font-sans text-sm font-medium text-red-900">
+              Excluir este relato e todas as mensagens/camadas vinculadas?
+            </p>
+            {deleteStoryError && (
+              <p role="alert" className="mt-2 font-sans text-xs text-red-700">
+                {deleteStoryError}
+              </p>
+            )}
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="danger"
+                disabled={deletingStory}
+                onClick={removeStory}
+              >
+                {deletingStory ? 'Excluindo…' : 'Confirmar exclusão'}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={deletingStory}
+                onClick={() => setConfirmDeleteStory(false)}
+              >
+                Cancelar
+              </Button>
+            </div>
+          </div>
+        )}
 
         {isAuthor && visibilityNotice && (
           <p
@@ -562,10 +633,12 @@ export function StoryRead() {
                 layer={l}
                 canDelete={Boolean(
                   user &&
-                    (l.author_id === user.id ||
+                    (isAdmin ||
+                      l.author_id === user.id ||
                       (isAuthor && l.layer_type === 'reader_comment')),
                 )}
                 isAuthor={isAuthor}
+                isAdmin={isAdmin}
                 authorName={authorName}
                 storyTitle={story.title}
                 authorCitations={authorCitations}
@@ -577,19 +650,21 @@ export function StoryRead() {
         </section>
       )}
 
-      {(isAuthor
+      {(isAuthor || isAdmin
         ? directAuthorCitations.length > 0
         : directPublicCitations.length > 0) && (
         <section className="mt-8">
           <h2 className="mb-3 font-serif text-lg font-semibold">Citados</h2>
           <ul className="space-y-2">
-            {isAuthor
+            {isAuthor || isAdmin
               ? directAuthorCitations.map((c) => (
                   <AuthorCitationRow
                     key={c.id}
                     citation={c}
                     authorName={authorName}
                     storyTitle={story.title}
+                    canDelete={isAdmin}
+                    onDeleted={reloadCitations}
                   />
                 ))
               : directPublicCitations.map((c) => (
@@ -645,6 +720,7 @@ function LayerCard({
   layer: l,
   canDelete,
   isAuthor,
+  isAdmin,
   authorName,
   storyTitle,
   authorCitations,
@@ -654,6 +730,7 @@ function LayerCard({
   layer: LayerWithAuthor
   canDelete: boolean
   isAuthor: boolean
+  isAdmin: boolean
   authorName: string
   storyTitle: string
   authorCitations: StoryCitation[]
@@ -739,10 +816,12 @@ function LayerCard({
       <LayerCitations
         layerId={l.id}
         isAuthor={isAuthor}
+        isAdmin={isAdmin}
         authorName={authorName}
         storyTitle={storyTitle}
         authorCitations={authorCitations}
         citations={citations}
+        onDeleted={onDeleted}
       />
     </li>
   )
@@ -751,19 +830,23 @@ function LayerCard({
 function LayerCitations({
   layerId,
   isAuthor,
+  isAdmin,
   authorName,
   storyTitle,
   authorCitations,
   citations,
+  onDeleted,
 }: {
   layerId: string
   isAuthor: boolean
+  isAdmin: boolean
   authorName: string
   storyTitle: string
   authorCitations: StoryCitation[]
   citations: StoryCitationPublic[]
+  onDeleted: () => void
 }) {
-  if (isAuthor) {
+  if (isAuthor || isAdmin) {
     const linked = authorCitations.filter((c) => c.layer_id === layerId)
     if (linked.length === 0) return null
     return (
@@ -774,6 +857,8 @@ function LayerCitations({
             citation={c}
             authorName={authorName}
             storyTitle={storyTitle}
+            canDelete={isAdmin}
+            onDeleted={onDeleted}
           />
         ))}
       </ul>
@@ -835,14 +920,37 @@ function AuthorCitationRow({
   citation: c,
   authorName,
   storyTitle,
+  canDelete = false,
+  onDeleted,
 }: {
   citation: StoryCitation
   authorName: string
   storyTitle: string
+  canDelete?: boolean
+  onDeleted?: () => void
 }) {
+  const [confirming, setConfirming] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteErr, setDeleteErr] = useState('')
   const pending = c.status === 'pending'
   const left = daysUntil(c.expires_at)
   const expiringSoon = pending && left !== null && left > 0 && left <= 4
+
+  async function removeCitation() {
+    setDeleting(true)
+    setDeleteErr('')
+    const { error: err } = await supabase
+      .from('story_citations')
+      .delete()
+      .eq('id', c.id)
+    setDeleting(false)
+    if (err) {
+      setDeleteErr(err.message)
+      return
+    }
+    setConfirming(false)
+    onDeleted?.()
+  }
 
   return (
     <li className="rounded-lg border border-line bg-surface px-4 py-3">
@@ -868,17 +976,54 @@ function AuthorCitationRow({
               {c.note_to_author}”
             </p>
           )}
+          {deleteErr && (
+            <p role="alert" className="mt-2 font-sans text-xs text-red-700">
+              {deleteErr}
+            </p>
+          )}
         </div>
-        {pending && left !== null && left > 0 && (
-          <CitationShareButtons
-            citedName={c.name}
-            creatorName={authorName}
-            storyTitle={storyTitle}
-            expiresAt={c.expires_at}
-            token={c.invite_token}
-            contactEmail={c.contact_email}
-          />
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {pending && left !== null && left > 0 && (
+            <CitationShareButtons
+              citedName={c.name}
+              creatorName={authorName}
+              storyTitle={storyTitle}
+              expiresAt={c.expires_at}
+              token={c.invite_token}
+              contactEmail={c.contact_email}
+            />
+          )}
+          {canDelete &&
+            (confirming ? (
+              <div className="no-print flex flex-wrap items-center gap-1.5">
+                <Button
+                  type="button"
+                  variant="danger"
+                  disabled={deleting}
+                  onClick={removeCitation}
+                >
+                  {deleting ? 'Excluindo…' : 'Confirmar exclusão'}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={deleting}
+                  onClick={() => setConfirming(false)}
+                >
+                  Cancelar
+                </Button>
+              </div>
+            ) : (
+              <IconButton
+                label="Excluir citação"
+                tone="danger"
+                className="no-print"
+                onClick={() => setConfirming(true)}
+              >
+                <Trash2 className="h-4 w-4" />
+              </IconButton>
+            ))}
+        </div>
       </div>
     </li>
   )

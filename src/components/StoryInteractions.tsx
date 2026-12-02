@@ -32,13 +32,13 @@ export function StoryInteractions({
   approvedCounterpart: boolean
   onCommentAdded: () => void
 }) {
-  const { user } = useAuth()
+  const { user, isAdmin } = useAuth()
   const [requests, setRequests] = useState<StoryInteractionRequest[]>([])
   const [loadedKey, setLoadedKey] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [statusMessage, setStatusMessage] = useState('')
 
-  const currentKey = `${storyId}:${user?.id ?? 'anon'}:${isAuthor ? 'a' : 'r'}:${approvedCounterpart ? 'c' : 'n'}`
+  const currentKey = `${storyId}:${user?.id ?? 'anon'}:${isAuthor ? 'a' : 'r'}:${approvedCounterpart ? 'c' : 'n'}:${isAdmin ? 'adm' : 'u'}`
 
   const reloadRequests = useCallback(async () => {
     if (!user) return
@@ -50,7 +50,7 @@ export function StoryInteractions({
       .eq('story_id', storyId)
       .order('created_at', { ascending: false })
 
-    if (!isAuthor && !approvedCounterpart) {
+    if (!isAuthor && !approvedCounterpart && !isAdmin) {
       query = query.eq('requester_id', user.id)
     }
 
@@ -60,7 +60,7 @@ export function StoryInteractions({
       return
     }
     setRequests((data as StoryInteractionRequest[]) ?? [])
-  }, [user, storyId, isAuthor, approvedCounterpart])
+  }, [user, storyId, isAuthor, approvedCounterpart, isAdmin])
 
   useEffect(() => {
     if (!user) return
@@ -73,7 +73,7 @@ export function StoryInteractions({
       .eq('story_id', storyId)
       .order('created_at', { ascending: false })
 
-    if (!isAuthor && !approvedCounterpart) {
+    if (!isAuthor && !approvedCounterpart && !isAdmin) {
       query = query.eq('requester_id', user.id)
     }
 
@@ -91,7 +91,7 @@ export function StoryInteractions({
     return () => {
       cancelled = true
     }
-  }, [user, storyId, isAuthor, approvedCounterpart, currentKey])
+  }, [user, storyId, isAuthor, approvedCounterpart, isAdmin, currentKey])
 
   if (!user) {
     return (
@@ -122,30 +122,49 @@ export function StoryInteractions({
   }
 
   if (isAuthor || approvedCounterpart) {
-    const pendingRequests = requests.filter((r) => r.status === 'pending')
-    const approvedRequests = requests.filter((r) => r.status === 'approved')
-
-    if (pendingRequests.length === 0 && approvedRequests.length === 0) {
-      return null
-    }
-
     return (
-      <section className="no-print mt-8 rounded-xl border border-line bg-surface p-5">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="font-serif text-lg font-semibold">
-              Solicitações para comentar
-            </h2>
-            <p className="mt-0.5 font-sans text-sm text-ink-soft">
-              Terceiros só podem comentar em “{storyTitle}” quando todas as
-              partes (autor e citados aprovados) aceitam a participação.
-            </p>
-          </div>
-          {pendingRequests.length > 0 && (
-            <Badge tone="warn">{pendingRequests.length} pendente(s)</Badge>
-          )}
-        </div>
+      <InteractionModerationSection
+        requests={requests}
+        storyTitle={storyTitle}
+        currentUserId={user.id}
+        isAuthor={isAuthor}
+        isAdmin={isAdmin}
+        error={error}
+        statusMessage={statusMessage}
+        onUpdated={(msg) => {
+          setStatusMessage(msg)
+          void reloadRequests()
+        }}
+        onError={setError}
+      />
+    )
+  }
 
+  const myRequest = requests.find((r) => r.requester_id === user.id) ?? null
+  const otherRequests = isAdmin
+    ? requests.filter((r) => r.requester_id !== user.id)
+    : []
+
+  return (
+    <>
+      {isAdmin && otherRequests.length > 0 && (
+        <InteractionModerationSection
+          requests={otherRequests}
+          storyTitle={storyTitle}
+          currentUserId={user.id}
+          isAuthor={false}
+          isAdmin
+          error={error}
+          statusMessage={statusMessage}
+          onUpdated={(msg) => {
+            setStatusMessage(msg)
+            void reloadRequests()
+          }}
+          onError={setError}
+        />
+      )}
+
+      <section className="no-print mt-8 rounded-xl border border-line bg-surface p-5">
         {error && (
           <p role="alert" className="mb-3 font-sans text-sm text-red-700">
             {error}
@@ -161,52 +180,100 @@ export function StoryInteractions({
           </p>
         )}
 
-        {pendingRequests.length > 0 && (
-          <ul className="space-y-3">
-            {pendingRequests.map((req) => (
-              <PendingRequestCard
-                key={req.id}
-                request={req}
-                currentUserId={user.id}
-                onUpdated={(msg) => {
-                  setStatusMessage(msg)
-                  void reloadRequests()
-                }}
-                onError={setError}
-              />
-            ))}
-          </ul>
+        {!myRequest && (
+          <RequestInteractionForm
+            storyId={storyId}
+            onRequested={() => {
+              setStatusMessage(
+                'Solicitação enviada! As partes receberam uma notificação.',
+              )
+              void reloadRequests()
+            }}
+            onError={setError}
+          />
         )}
 
-        {approvedRequests.length > 0 && (
-          <div className={pendingRequests.length > 0 ? 'mt-5 border-t border-line pt-4' : ''}>
-            <h3 className="mb-2 font-sans text-xs font-semibold uppercase tracking-wide text-ink-soft">
-              Participantes liberados para comentar
-            </h3>
-            <ul className="space-y-2">
-              {approvedRequests.map((req) => (
-                <ApprovedParticipantRow
-                  key={req.id}
-                  request={req}
-                  isAuthor={isAuthor}
-                  onRemoved={() => {
-                    setStatusMessage('Acesso de comentário removido.')
-                    void reloadRequests()
-                  }}
-                  onError={setError}
-                />
-              ))}
-            </ul>
+        {myRequest?.status === 'pending' && (
+          <PendingMyRequestCard
+            request={myRequest}
+            onCancelled={() => {
+              setStatusMessage('Solicitação cancelada.')
+              void reloadRequests()
+            }}
+            onError={setError}
+          />
+        )}
+
+        {myRequest?.status === 'approved' && (
+          <ReaderCommentForm
+            storyId={storyId}
+            onAdded={() => {
+              onCommentAdded()
+            }}
+          />
+        )}
+
+        {myRequest?.status === 'declined' && (
+          <div>
+            <h2 className="font-serif text-lg font-semibold">
+              Participação não liberada
+            </h2>
+            <p className="mt-1 font-sans text-sm leading-relaxed text-ink-soft">
+              Sua solicitação para comentar neste relato não foi aceita pelas
+              partes envolvidas, mantendo a memória reservada.
+            </p>
           </div>
         )}
       </section>
-    )
-  }
+    </>
+  )
+}
 
-  const myRequest = requests[0] ?? null
+function InteractionModerationSection({
+  requests,
+  storyTitle,
+  currentUserId,
+  isAuthor,
+  isAdmin,
+  error,
+  statusMessage,
+  onUpdated,
+  onError,
+}: {
+  requests: StoryInteractionRequest[]
+  storyTitle: string
+  currentUserId: string
+  isAuthor: boolean
+  isAdmin: boolean
+  error: string
+  statusMessage: string
+  onUpdated: (msg: string) => void
+  onError: (err: string) => void
+}) {
+  const pendingRequests = requests.filter((r) => r.status === 'pending')
+  const approvedRequests = requests.filter((r) => r.status === 'approved')
+
+  if (pendingRequests.length === 0 && approvedRequests.length === 0) {
+    return null
+  }
 
   return (
     <section className="no-print mt-8 rounded-xl border border-line bg-surface p-5">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="font-serif text-lg font-semibold">
+            Solicitações para comentar
+          </h2>
+          <p className="mt-0.5 font-sans text-sm text-ink-soft">
+            Terceiros só podem comentar em “{storyTitle}” quando todas as
+            partes (autor e citados aprovados) aceitam a participação.
+          </p>
+        </div>
+        {pendingRequests.length > 0 && (
+          <Badge tone="warn">{pendingRequests.length} pendente(s)</Badge>
+        )}
+      </div>
+
       {error && (
         <p role="alert" className="mb-3 font-sans text-sm text-red-700">
           {error}
@@ -222,48 +289,41 @@ export function StoryInteractions({
         </p>
       )}
 
-      {!myRequest && (
-        <RequestInteractionForm
-          storyId={storyId}
-          onRequested={() => {
-            setStatusMessage(
-              'Solicitação enviada! As partes receberam uma notificação.',
-            )
-            void reloadRequests()
-          }}
-          onError={setError}
-        />
+      {pendingRequests.length > 0 && (
+        <ul className="space-y-3">
+          {pendingRequests.map((req) => (
+            <PendingRequestCard
+              key={req.id}
+              request={req}
+              currentUserId={currentUserId}
+              canDelete={isAdmin}
+              onUpdated={onUpdated}
+              onError={onError}
+            />
+          ))}
+        </ul>
       )}
 
-      {myRequest?.status === 'pending' && (
-        <PendingMyRequestCard
-          request={myRequest}
-          onCancelled={() => {
-            setStatusMessage('Solicitação cancelada.')
-            void reloadRequests()
-          }}
-          onError={setError}
-        />
-      )}
-
-      {myRequest?.status === 'approved' && (
-        <ReaderCommentForm
-          storyId={storyId}
-          onAdded={() => {
-            onCommentAdded()
-          }}
-        />
-      )}
-
-      {myRequest?.status === 'declined' && (
-        <div>
-          <h2 className="font-serif text-lg font-semibold">
-            Participação não liberada
-          </h2>
-          <p className="mt-1 font-sans text-sm leading-relaxed text-ink-soft">
-            Sua solicitação para comentar neste relato não foi aceita pelas
-            partes envolvidas, mantendo a memória reservada.
-          </p>
+      {approvedRequests.length > 0 && (
+        <div
+          className={
+            pendingRequests.length > 0 ? 'mt-5 border-t border-line pt-4' : ''
+          }
+        >
+          <h3 className="mb-2 font-sans text-xs font-semibold uppercase tracking-wide text-ink-soft">
+            Participantes liberados para comentar
+          </h3>
+          <ul className="space-y-2">
+            {approvedRequests.map((req) => (
+              <ApprovedParticipantRow
+                key={req.id}
+                request={req}
+                canRemove={isAuthor || isAdmin}
+                onRemoved={() => onUpdated('Acesso de comentário removido.')}
+                onError={onError}
+              />
+            ))}
+          </ul>
         </div>
       )}
     </section>
@@ -308,19 +368,38 @@ function ApprovalBadges({
 function PendingRequestCard({
   request: req,
   currentUserId,
+  canDelete,
   onUpdated,
   onError,
 }: {
   request: StoryInteractionRequest
   currentUserId: string
+  canDelete: boolean
   onUpdated: (msg: string) => void
   onError: (err: string) => void
 }) {
   const [busy, setBusy] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const myApproval = req.story_interaction_approvals?.find(
     (a) => a.approver_id === currentUserId,
   )
   const requesterName = req.profiles?.display_name || 'Leitor(a)'
+
+  async function removeRequest() {
+    setBusy(true)
+    onError('')
+    const { error } = await supabase
+      .from('story_interaction_requests')
+      .delete()
+      .eq('id', req.id)
+    setBusy(false)
+    if (error) {
+      onError(error.message)
+      return
+    }
+    setConfirmDelete(false)
+    onUpdated('Solicitação removida.')
+  }
 
   async function decide(decision: 'approved' | 'declined') {
     setBusy(true)
@@ -366,29 +445,66 @@ function PendingRequestCard({
 
       <ApprovalBadges approvals={req.story_interaction_approvals} />
 
-      {myApproval?.decision === 'pending' ? (
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Button
-            type="button"
-            disabled={busy}
-            onClick={() => decide('approved')}
-          >
-            <Check className="h-4 w-4" />
-            {busy ? 'Salvando…' : 'Aceitar participação'}
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={busy}
-            onClick={() => decide('declined')}
-          >
-            <X className="h-4 w-4" /> Recusar
-          </Button>
+      {myApproval ? (
+        myApproval.decision === 'pending' ? (
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button
+              type="button"
+              disabled={busy}
+              onClick={() => decide('approved')}
+            >
+              <Check className="h-4 w-4" />
+              {busy ? 'Salvando…' : 'Aceitar participação'}
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={busy}
+              onClick={() => decide('declined')}
+            >
+              <X className="h-4 w-4" /> Recusar
+            </Button>
+          </div>
+        ) : (
+          <p className="mt-2.5 font-sans text-xs text-ink-soft">
+            Você já registrou sua decisão. Aguardando a resposta das demais partes.
+          </p>
+        )
+      ) : null}
+
+      {canDelete && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line/70 pt-2.5">
+          {confirmDelete ? (
+            <>
+              <Button
+                type="button"
+                variant="danger"
+                disabled={busy}
+                onClick={removeRequest}
+              >
+                {busy ? 'Excluindo…' : 'Confirmar exclusão'}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={busy}
+                onClick={() => setConfirmDelete(false)}
+              >
+                Cancelar
+              </Button>
+            </>
+          ) : (
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => setConfirmDelete(true)}
+              className="text-ink-soft hover:text-red-700"
+            >
+              <Trash2 className="h-4 w-4" /> Excluir solicitação
+            </Button>
+          )}
         </div>
-      ) : (
-        <p className="mt-2.5 font-sans text-xs text-ink-soft">
-          Você já registrou sua decisão. Aguardando a resposta das demais partes.
-        </p>
       )}
     </li>
   )
@@ -396,12 +512,12 @@ function PendingRequestCard({
 
 function ApprovedParticipantRow({
   request: req,
-  isAuthor,
+  canRemove,
   onRemoved,
   onError,
 }: {
   request: StoryInteractionRequest
-  isAuthor: boolean
+  canRemove: boolean
   onRemoved: () => void
   onError: (err: string) => void
 }) {
@@ -432,7 +548,7 @@ function ApprovedParticipantRow({
         </span>
         <Badge tone="sage">Liberado(a)</Badge>
       </div>
-      {isAuthor &&
+      {canRemove &&
         (confirming ? (
           <div className="flex flex-wrap items-center gap-1.5">
             <Button

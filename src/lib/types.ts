@@ -79,6 +79,7 @@ export interface Profile {
   avatar_url: string | null
   bio: string | null
   pass_the_baton: boolean
+  is_admin?: boolean
   last_active_at: string | null
   created_at: string
 }

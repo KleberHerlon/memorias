@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { BookOpen, Feather, Lock, Plus, X } from 'lucide-react'
+import { BookOpen, Feather, Lock, Plus, Trash2, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import type { Story, Visibility } from '../lib/types'
 import { CATEGORIES, CATEGORY_LABELS, VISIBILITY_LABELS } from '../lib/constants'
 import { daysUntil, formatDate, readingMinutes } from '../lib/dates'
+import { deleteStoryPhoto } from '../lib/photos'
 import {
   Badge,
   Button,
@@ -21,22 +22,25 @@ type FeedStory = Story & { profiles: { display_name: string } | null }
 type Filter = 'todos' | Visibility
 
 const FILTERS: { id: Filter; label: string }[] = [
-  { id: 'todos', label: 'Todos' },
   { id: 'public', label: 'Públicos' },
   { id: 'family_cited', label: 'Família' },
   { id: 'private', label: 'Privados' },
+  { id: 'todos', label: 'Todos' },
   { id: 'legacy_vault', label: 'Cofre' },
 ]
 
 export function Feed() {
-  const { user } = useAuth()
+  const { user, isAdmin } = useAuth()
   const [stories, setStories] = useState<FeedStory[]>([])
   const [loading, setLoading] = useState(true)
-  const [filter, setFilter] = useState<Filter>('todos')
+  const [filter, setFilter] = useState<Filter>('public')
   const [category, setCategory] = useState<string>('')
   const [era, setEra] = useState('')
   const [showInvite, setShowInvite] = useState(false)
   const [pendingCount, setPendingCount] = useState(0)
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [deleteError, setDeleteError] = useState('')
 
   useEffect(() => {
     let cancelled = false
@@ -95,6 +99,29 @@ export function Feed() {
     setFilter('todos')
     setCategory('')
     setEra('')
+  }
+
+  async function removeStory(s: FeedStory) {
+    setDeletingId(s.id)
+    setDeleteError('')
+    if (s.photo_bucket && s.photo_path) {
+      try {
+        await deleteStoryPhoto(s.photo_bucket, s.photo_path)
+      } catch {
+        // best-effort photo cleanup
+      }
+    }
+    const { error: err } = await supabase
+      .from('stories')
+      .delete()
+      .eq('id', s.id)
+    setDeletingId(null)
+    if (err) {
+      setDeleteError(err.message)
+      return
+    }
+    setConfirmDeleteId(null)
+    setStories((prev) => prev.filter((item) => item.id !== s.id))
   }
 
   return (
@@ -220,6 +247,15 @@ export function Feed() {
         </div>
       </div>
 
+      {deleteError && (
+        <p
+          role="alert"
+          className="mb-4 rounded-lg bg-red-50 px-4 py-2.5 font-sans text-sm text-red-700"
+        >
+          {deleteError}
+        </p>
+      )}
+
       {loading ? (
         <p className="font-sans text-sm text-ink-soft">Carregando acervo…</p>
       ) : visible.length === 0 ? (
@@ -282,10 +318,13 @@ export function Feed() {
                 user?.id === s.author_id,
             )
             return (
-              <li key={s.id}>
+              <li
+                key={s.id}
+                className="rounded-xl border border-line bg-surface shadow-[0_1px_3px_rgba(30,36,43,0.04)] transition-shadow hover:shadow-md"
+              >
                 <Link
                   to={`/relato/${s.id}`}
-                  className="block rounded-xl border border-line bg-surface p-5 shadow-[0_1px_3px_rgba(30,36,43,0.04)] transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+                  className="block rounded-xl p-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
                 >
                   <div className="flex items-start justify-between gap-4">
                     <div className="min-w-0 flex-1">
@@ -343,6 +382,44 @@ export function Feed() {
                     )}
                   </div>
                 </Link>
+                {isAdmin && (
+                  <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line/70 px-5 py-2.5">
+                    {confirmDeleteId === s.id ? (
+                      <>
+                        <Button
+                          type="button"
+                          variant="danger"
+                          disabled={deletingId === s.id}
+                          onClick={() => removeStory(s)}
+                        >
+                          {deletingId === s.id
+                            ? 'Excluindo…'
+                            : 'Confirmar exclusão'}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          disabled={deletingId === s.id}
+                          onClick={() => setConfirmDeleteId(null)}
+                        >
+                          Cancelar
+                        </Button>
+                      </>
+                    ) : (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        className="text-ink-soft hover:text-red-700"
+                        onClick={() => {
+                          setConfirmDeleteId(s.id)
+                          setDeleteError('')
+                        }}
+                      >
+                        <Trash2 className="h-4 w-4" /> Excluir mensagem
+                      </Button>
+                    )}
+                  </div>
+                )}
               </li>
             )
           })}

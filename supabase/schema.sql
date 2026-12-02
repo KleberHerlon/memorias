@@ -26,9 +26,33 @@ create table if not exists public.profiles (
   avatar_url       text,
   bio              text,
   pass_the_baton   boolean not null default false,
+  is_admin         boolean not null default false,
   last_active_at   timestamptz,
   created_at       timestamptz not null default now()
 );
+
+create or replace function public.protect_profile_admin_flag()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if (select auth.uid()) is not null or current_user in ('anon', 'authenticated') then
+    if tg_op = 'INSERT' then
+      new.is_admin := false;
+    elsif tg_op = 'UPDATE' then
+      new.is_admin := coalesce(old.is_admin, false);
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists protect_profile_admin_flag_trigger on public.profiles;
+create trigger protect_profile_admin_flag_trigger
+  before insert or update on public.profiles
+  for each row execute function public.protect_profile_admin_flag();
 
 -- Cria o perfil automaticamente a cada novo usuário.
 create or replace function public.handle_new_user()
@@ -1548,3 +1572,66 @@ $$;
 
 grant execute on function public.request_story_interaction(uuid, text) to authenticated;
 grant execute on function public.decide_story_interaction(uuid, text) to authenticated;
+
+-- ===========================================================================
+-- 8. MODERAÇÃO ADMIN (exclusão de mensagens/relatos e camadas)
+-- ===========================================================================
+create or replace function public.is_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(
+    (select p.is_admin
+     from public.profiles p
+     where p.id = (select auth.uid())),
+    false
+  );
+$$;
+
+grant execute on function public.is_admin() to anon, authenticated;
+
+create policy "stories: admin apaga qualquer relato"
+  on public.stories for delete
+  to authenticated
+  using (public.is_admin());
+
+create policy "layers: admin apaga qualquer camada"
+  on public.story_layers for delete
+  to authenticated
+  using (public.is_admin());
+
+create policy "citations: admin le citacoes"
+  on public.story_citations for select
+  to authenticated
+  using (public.is_admin());
+
+create policy "citations: admin apaga qualquer citacao"
+  on public.story_citations for delete
+  to authenticated
+  using (public.is_admin());
+
+create policy "interaction_requests: admin le solicitacoes"
+  on public.story_interaction_requests for select
+  to authenticated
+  using (public.is_admin());
+
+create policy "interaction_requests: admin apaga qualquer solicitacao"
+  on public.story_interaction_requests for delete
+  to authenticated
+  using (public.is_admin());
+
+create policy "who_contributions: admin apaga qualquer contribuicao"
+  on public.who_contributions for delete
+  to authenticated
+  using (public.is_admin());
+
+create policy "story_photos_admin_delete"
+  on storage.objects for delete
+  to authenticated
+  using (
+    bucket_id in ('story-photos-public', 'story-photos-private')
+    and public.is_admin()
+  );

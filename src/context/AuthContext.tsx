@@ -8,6 +8,7 @@ interface AuthState {
   session: Session | null
   user: User | null
   profile: Profile | null
+  isAdmin: boolean
   loading: boolean
   refreshProfile: () => Promise<void>
   signOut: () => Promise<void>
@@ -69,10 +70,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AuthState>(() => {
     const activeUser = session?.user ?? null
+    const resolvedProfile = activeUser ? profile : null
     return {
       session,
       user: activeUser,
-      profile: activeUser ? profile : null,
+      profile: resolvedProfile,
+      isAdmin: Boolean(resolvedProfile?.is_admin),
       loading,
       refreshProfile: async () => {
         if (!activeUser) {
