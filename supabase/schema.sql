@@ -1702,3 +1702,23 @@ create policy "story_photos_admin_delete"
     bucket_id in ('story-photos-public', 'story-photos-private')
     and public.is_admin()
   );
+
+-- ===========================================================================
+-- 9. KEEPALIVE INTERNO (evita pausa por inatividade sem sujar o acervo)
+-- ===========================================================================
+create table if not exists public.app_keepalive (
+  id         smallint primary key default 1 check (id = 1),
+  last_ping  timestamptz not null default now(),
+  ping_count bigint not null default 0,
+  source     text not null default 'init'
+);
+
+alter table public.app_keepalive enable row level security;
+
+grant select, insert, update on public.app_keepalive to service_role;
+
+insert into public.app_keepalive (id, last_ping, ping_count, source)
+values (1, now() - interval '1 day', 0, 'init')
+on conflict (id) do nothing;
+
+grant select, insert, update, delete on all tables in schema public to service_role;

@@ -20,6 +20,8 @@ create index if not exists notifications_pending_email_idx
   on public.notifications (story_id, created_at)
   where emailed_at is null;
 
+grant select, insert, update, delete on all tables in schema public to service_role;
+
 -- 2. Add 'story_new_citation' notification type
 alter table public.notifications
   drop constraint if exists notifications_type_check;
