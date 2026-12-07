@@ -18,6 +18,7 @@ export function CitationShareButtons({
   expiresAt,
   token,
   contactEmail,
+  contactWhatsapp,
 }: {
   citedName: string
   creatorName: string
@@ -25,6 +26,7 @@ export function CitationShareButtons({
   expiresAt: string | null
   token: string
   contactEmail: string | null
+  contactWhatsapp?: string | null
 }) {
   const [copied, setCopied] = useState(false)
   const [mailState, setMailState] = useState<'idle' | 'sending' | 'sent'>('idle')
@@ -61,7 +63,7 @@ export function CitationShareButtons({
   return (
     <div className="flex flex-wrap gap-2">
       <a
-        href={whatsappInviteLink(args)}
+        href={whatsappInviteLink({ ...args, phone: contactWhatsapp })}
         target="_blank"
         rel="noreferrer"
         className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-sage-ink px-3.5 font-sans text-sm font-medium text-white transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"

@@ -18,6 +18,7 @@ import type {
 import { formatDate } from '../lib/dates'
 import { Badge, Button, Field, inputClass } from './ui'
 import { useAuth } from '../context/AuthContext'
+import { dispatchNotificationEmails } from '../lib/share'
 
 export function StoryInteractions({
   storyId,
@@ -124,6 +125,7 @@ export function StoryInteractions({
   if (isAuthor || approvedCounterpart) {
     return (
       <InteractionModerationSection
+        storyId={storyId}
         requests={requests}
         storyTitle={storyTitle}
         currentUserId={user.id}
@@ -149,6 +151,7 @@ export function StoryInteractions({
     <>
       {isAdmin && otherRequests.length > 0 && (
         <InteractionModerationSection
+          storyId={storyId}
           requests={otherRequests}
           storyTitle={storyTitle}
           currentUserId={user.id}
@@ -230,6 +233,7 @@ export function StoryInteractions({
 }
 
 function InteractionModerationSection({
+  storyId,
   requests,
   storyTitle,
   currentUserId,
@@ -240,6 +244,7 @@ function InteractionModerationSection({
   onUpdated,
   onError,
 }: {
+  storyId: string
   requests: StoryInteractionRequest[]
   storyTitle: string
   currentUserId: string
@@ -294,6 +299,7 @@ function InteractionModerationSection({
           {pendingRequests.map((req) => (
             <PendingRequestCard
               key={req.id}
+              storyId={storyId}
               request={req}
               currentUserId={currentUserId}
               canDelete={isAdmin}
@@ -366,12 +372,14 @@ function ApprovalBadges({
 }
 
 function PendingRequestCard({
+  storyId,
   request: req,
   currentUserId,
   canDelete,
   onUpdated,
   onError,
 }: {
+  storyId: string
   request: StoryInteractionRequest
   currentUserId: string
   canDelete: boolean
@@ -413,6 +421,7 @@ function PendingRequestCard({
       onError(error.message)
       return
     }
+    void dispatchNotificationEmails(storyId)
     const updated = data as StoryInteractionRequest | null
     if (decision === 'declined') {
       onUpdated('Solicitação recusada.')
@@ -607,6 +616,7 @@ function RequestInteractionForm({
       return
     }
     setMessage('')
+    void dispatchNotificationEmails(storyId)
     onRequested()
   }
 
@@ -726,6 +736,7 @@ function ReaderCommentForm({
     }
     setDone(true)
     setBody('')
+    void dispatchNotificationEmails(storyId)
     onAdded()
   }
 

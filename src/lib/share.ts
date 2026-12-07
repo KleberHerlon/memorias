@@ -1,11 +1,24 @@
 import { supabase } from './supabase'
 import { formatDateLong } from './dates'
-
 import { getAppBasePath } from './basePath'
 
 export function inviteUrl(token: string): string {
   const base = getAppBasePath()
   return `${window.location.origin}${base}convite/${token}`
+}
+
+export function storyUrl(storyId: string): string {
+  const base = getAppBasePath()
+  return `${window.location.origin}${base}relato/${storyId}`
+}
+
+export function normalizeWhatsappPhone(raw?: string | null): string {
+  const digits = (raw ?? '').replace(/\D/g, '')
+  if (!digits || digits.length < 10) return ''
+  if (digits.length === 10 || digits.length === 11) {
+    return `55${digits}`
+  }
+  return digits
 }
 
 export interface InviteShareArgs {
@@ -29,8 +42,12 @@ export function buildInviteTemplates(args: InviteShareArgs) {
   return { url, whatsapp, email, copy }
 }
 
-export function whatsappInviteLink(args: InviteShareArgs): string {
-  return `https://wa.me/?text=${encodeURIComponent(buildInviteTemplates(args).whatsapp)}`
+export function whatsappInviteLink(
+  args: InviteShareArgs & { phone?: string | null },
+): string {
+  const normalized = normalizeWhatsappPhone(args.phone)
+  const prefix = normalized ? `https://wa.me/${normalized}` : 'https://wa.me/'
+  return `${prefix}?text=${encodeURIComponent(buildInviteTemplates(args).whatsapp)}`
 }
 
 export function mailtoInviteLink(
@@ -43,6 +60,36 @@ export function mailtoInviteLink(
   )}`
 }
 
+export function whatsappUpdateLink(args: {
+  citedName: string
+  authorName: string
+  storyTitle: string
+  storyId: string
+  phone?: string | null
+  note?: string
+}): string {
+  const url = storyUrl(args.storyId)
+  const text = `Olá, ${args.citedName}! Há uma novidade no relato *"${args.storyTitle}"* no Memórias (${args.authorName})${args.note ? `: ${args.note}` : '.'}\n\nLeia aqui: ${url}`
+  const normalized = normalizeWhatsappPhone(args.phone)
+  const prefix = normalized ? `https://wa.me/${normalized}` : 'https://wa.me/'
+  return `${prefix}?text=${encodeURIComponent(text)}`
+}
+
+export function mailtoUpdateLink(args: {
+  to?: string | null
+  citedName: string
+  authorName: string
+  storyTitle: string
+  storyId: string
+  note?: string
+}): string {
+  const url = storyUrl(args.storyId)
+  const subject = `Novidade em "${args.storyTitle}" no Memórias`
+  const body = `Olá, ${args.citedName},\n\nHá uma atualização no relato "${args.storyTitle}" (${args.authorName}) no Memórias${args.note ? `: ${args.note}` : '.'}\n\nAcesse para ler: ${url}`
+  const recipient = args.to ? encodeURIComponent(args.to) : ''
+  return `mailto:${recipient}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+}
+
 export async function sendInviteEmail(args: {
   to: string
   citedName: string
@@ -51,10 +98,26 @@ export async function sendInviteEmail(args: {
   authorName: string
   expiresAt: string | null
 }): Promise<boolean> {
-  const { error } = await supabase.functions.invoke('send-invite', {
-    body: args,
-  })
-  return !error
+  try {
+    const siteUrl = `${window.location.origin}${getAppBasePath().replace(/\/+$/, '')}`
+    const { data, error } = await supabase.functions.invoke('send-invite', {
+      body: { ...args, siteUrl },
+    })
+    return !error && Boolean((data as { ok?: boolean } | null)?.ok)
+  } catch {
+    return false
+  }
+}
+
+export async function dispatchNotificationEmails(storyId: string): Promise<void> {
+  try {
+    const siteUrl = `${window.location.origin}${getAppBasePath().replace(/\/+$/, '')}`
+    await supabase.functions.invoke('notify-email', {
+      body: { storyId, siteUrl },
+    })
+  } catch {
+    // best-effort background email notification
+  }
 }
 
 export async function copyText(text: string): Promise<boolean> {

@@ -25,6 +25,7 @@ export type LayerType = 'author_note' | 'counterpart_complement' | 'reader_comme
 
 export type NotificationType =
   | 'cited_in_story'
+  | 'story_new_citation'
   | 'citation_approved'
   | 'citation_declined'
   | 'citation_adjust_requested'
@@ -80,6 +81,8 @@ export interface Profile {
   bio: string | null
   pass_the_baton: boolean
   is_admin?: boolean
+  whatsapp?: string | null
+  email_notifications?: boolean
   last_active_at: string | null
   created_at: string
 }
@@ -118,6 +121,7 @@ export interface StoryCitation {
   is_deceased: boolean
   contact_name: string | null
   contact_email: string | null
+  contact_whatsapp?: string | null
   contact_channel: ContactChannel
   decline_action: DeclineAction
   no_contact_available: boolean

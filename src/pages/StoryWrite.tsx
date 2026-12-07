@@ -51,7 +51,7 @@ import { CitationForm, emptyCitation } from '../components/CitationForm'
 import type { CitationDraft } from '../components/CitationForm'
 import { CitationShareButtons } from '../components/CitationShare'
 import { useAuth } from '../context/AuthContext'
-import { sendInviteEmail } from '../lib/share'
+import { dispatchNotificationEmails, sendInviteEmail } from '../lib/share'
 
 const CATEGORY_PROMPTS: Record<CategoryId, string[]> = {
   raizes_familia: [
@@ -466,6 +466,7 @@ function StoryWriteInner({
         is_deceased: d.is_deceased,
         contact_name: d.contact_name.trim() || null,
         contact_email: d.contact_email.trim() || null,
+        contact_whatsapp: d.contact_whatsapp.trim() || null,
         contact_channel: d.contact_channel,
         decline_action: d.decline_action,
         no_contact_available: d.no_contact_available,
@@ -492,6 +493,7 @@ function StoryWriteInner({
           expiresAt: row.expires_at,
         })
       }
+      void dispatchNotificationEmails(targetStoryId)
     }
 
     if (!isEdit) {
@@ -990,6 +992,7 @@ function ExistingCitation({
             expiresAt={c.expires_at}
             token={c.invite_token}
             contactEmail={c.contact_email}
+            contactWhatsapp={c.contact_whatsapp}
           />
         )}
       </div>

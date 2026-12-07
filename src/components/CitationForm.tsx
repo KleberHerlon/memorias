@@ -8,6 +8,7 @@ export interface CitationDraft {
   is_deceased: boolean
   contact_name: string
   contact_email: string
+  contact_whatsapp: string
   contact_channel: ContactChannel
   decline_action: DeclineAction
   no_contact_available: boolean
@@ -19,6 +20,7 @@ export const emptyCitation = (): CitationDraft => ({
   is_deceased: false,
   contact_name: '',
   contact_email: '',
+  contact_whatsapp: '',
   contact_channel: 'whatsapp',
   decline_action: 'anonymize',
   no_contact_available: false,
@@ -120,7 +122,7 @@ export function CitationForm({
             label={
               d.contact_channel === 'email'
                 ? 'E-mail da pessoa'
-                : 'E-mail (opcional — notifica no app se já tiver conta)'
+                : 'E-mail (opcional — notifica no app e por e-mail se já tiver conta)'
             }
           >
             <input
@@ -129,6 +131,18 @@ export function CitationForm({
               onChange={(e) => onChange({ contact_email: e.target.value })}
               className={inputClass}
               placeholder="email@exemplo.com"
+            />
+          </Field>
+          <Field
+            label="WhatsApp (opcional — DDD + número)"
+            hint="Salvo apenas para você poder avisar essa pessoa diretamente no WhatsApp."
+          >
+            <input
+              type="tel"
+              value={d.contact_whatsapp}
+              onChange={(e) => onChange({ contact_whatsapp: e.target.value })}
+              className={inputClass}
+              placeholder="Ex.: 11999998888"
             />
           </Field>
           <Field

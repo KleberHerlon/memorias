@@ -9,6 +9,7 @@ import { Badge, Button, Field, inputClass } from '../components/ui'
 import { EnvelopeIntro } from '../components/EnvelopeIntro'
 import { WaxSeal } from '../components/WaxSeal'
 import { useAuth } from '../context/AuthContext'
+import { dispatchNotificationEmails } from '../lib/share'
 
 const READING_SIZE_KEY = 'memorias:reading-lg'
 
@@ -73,6 +74,9 @@ export function Invite() {
     else setResult('request_adjust')
     if (status)
       setCtx((c) => (c ? { ...c, citation_status: status as never } : c))
+    if (user && ctx?.story_id) {
+      void dispatchNotificationEmails(ctx.story_id)
+    }
   }
 
   return (

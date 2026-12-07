@@ -5,12 +5,15 @@ import { supabase } from '../lib/supabase'
 import type { Heir, WhoContribution } from '../lib/types'
 import { formatDate } from '../lib/dates'
 import { Button, Badge, Field, IconButton, inputClass } from '../components/ui'
+import { AdminUsersPanel } from '../components/AdminUsersPanel'
 import { useAuth } from '../context/AuthContext'
 
 export function Profile() {
   const { user, profile, isAdmin, refreshProfile, signOut } = useAuth()
   const [draftName, setDraftName] = useState<string | null>(null)
   const [draftBio, setDraftBio] = useState<string | null>(null)
+  const [draftWhatsapp, setDraftWhatsapp] = useState<string | null>(null)
+  const [draftEmailNotif, setDraftEmailNotif] = useState<boolean | null>(null)
   const [heirs, setHeirs] = useState<Heir[]>([])
   const [confirmHeirId, setConfirmHeirId] = useState<string | null>(null)
   const [confirmAboutMeId, setConfirmAboutMeId] = useState<string | null>(null)
@@ -21,10 +24,18 @@ export function Profile() {
   const [batonBusy, setBatonBusy] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [pwBusy, setPwBusy] = useState(false)
+  const [pwSaved, setPwSaved] = useState(false)
+  const [pwError, setPwError] = useState('')
   const [aboutMe, setAboutMe] = useState<WhoContribution[]>([])
 
   const displayName = draftName ?? profile?.display_name ?? ''
   const bio = draftBio ?? profile?.bio ?? ''
+  const whatsapp = draftWhatsapp ?? profile?.whatsapp ?? ''
+  const emailNotifications =
+    draftEmailNotif ?? profile?.email_notifications ?? true
 
   useEffect(() => {
     if (!user) return
@@ -68,12 +79,16 @@ export function Profile() {
   async function saveProfile() {
     setBusy(true)
     setError('')
-    const { error: err } = await supabase
-      .from('profiles')
-      .upsert(
-        { id: user!.id, display_name: displayName.trim(), bio: bio.trim() },
-        { onConflict: 'id' },
-      )
+    const { error: err } = await supabase.from('profiles').upsert(
+      {
+        id: user!.id,
+        display_name: displayName.trim(),
+        bio: bio.trim(),
+        whatsapp: whatsapp.trim() || null,
+        email_notifications: emailNotifications,
+      },
+      { onConflict: 'id' },
+    )
     if (err) {
       setBusy(false)
       setError(err.message)
@@ -82,9 +97,38 @@ export function Profile() {
     await refreshProfile()
     setDraftName(null)
     setDraftBio(null)
+    setDraftWhatsapp(null)
+    setDraftEmailNotif(null)
     setBusy(false)
     setSaved(true)
     setTimeout(() => setSaved(false), 2500)
+  }
+
+  async function changeOwnPassword(e: React.FormEvent) {
+    e.preventDefault()
+    setPwError('')
+    setPwSaved(false)
+    if (newPassword.length < 6) {
+      setPwError('A nova senha deve ter no mínimo 6 caracteres.')
+      return
+    }
+    if (newPassword !== confirmPassword) {
+      setPwError('As duas senhas não conferem.')
+      return
+    }
+    setPwBusy(true)
+    const { error: err } = await supabase.auth.updateUser({
+      password: newPassword,
+    })
+    setPwBusy(false)
+    if (err) {
+      setPwError(err.message)
+      return
+    }
+    setNewPassword('')
+    setConfirmPassword('')
+    setPwSaved(true)
+    setTimeout(() => setPwSaved(false), 3000)
   }
 
   async function applyBaton(nextValue: boolean) {
@@ -213,6 +257,30 @@ export function Profile() {
               placeholder="Ex.: avô, professor, morador de…"
             />
           </Field>
+          <Field
+            label="WhatsApp (opcional — DDD + número)"
+            hint="Usado para facilitar avisos diretos quando houver novidades em relatos."
+          >
+            <input
+              type="tel"
+              value={whatsapp}
+              onChange={(e) => setDraftWhatsapp(e.target.value)}
+              className={inputClass}
+              placeholder="Ex.: 11999998888"
+            />
+          </Field>
+          <label className="flex min-h-11 cursor-pointer items-start gap-3 py-1 font-sans text-sm leading-snug text-ink">
+            <input
+              type="checkbox"
+              checked={emailNotifications}
+              onChange={(e) => setDraftEmailNotif(e.target.checked)}
+              className="mt-0.5 h-5 w-5 shrink-0 accent-brand"
+            />
+            <span>
+              Receber avisos por e-mail quando houver novidades nos relatos em
+              que participo
+            </span>
+          </label>
           <div className="flex flex-wrap items-center gap-3">
             <Button type="button" onClick={saveProfile} disabled={busy}>
               {busy ? 'Salvando…' : 'Salvar'}
@@ -438,6 +506,63 @@ export function Profile() {
           </ul>
         )}
       </section>
+
+      <section className="rounded-xl border border-line bg-surface p-5">
+        <h2 className="mb-1 font-serif text-lg font-semibold">
+          Alterar minha senha
+        </h2>
+        <p className="mb-4 font-sans text-sm text-ink-soft">
+          Defina uma nova senha de acesso para sua conta.
+        </p>
+        <form onSubmit={changeOwnPassword} className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Nova senha">
+              <input
+                type="password"
+                minLength={6}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className={inputClass}
+                placeholder="Mínimo de 6 caracteres"
+                autoComplete="new-password"
+              />
+            </Field>
+            <Field label="Confirmar nova senha">
+              <input
+                type="password"
+                minLength={6}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                className={inputClass}
+                placeholder="Repita a nova senha"
+                autoComplete="new-password"
+              />
+            </Field>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="submit" variant="secondary" disabled={pwBusy}>
+              <KeyRound className="h-4 w-4" />
+              {pwBusy ? 'Atualizando…' : 'Atualizar senha'}
+            </Button>
+            {pwSaved && (
+              <span
+                role="status"
+                aria-live="polite"
+                className="font-sans text-sm font-medium text-sage-ink"
+              >
+                Senha alterada!
+              </span>
+            )}
+            {pwError && (
+              <p role="alert" className="font-sans text-sm text-red-700">
+                {pwError}
+              </p>
+            )}
+          </div>
+        </form>
+      </section>
+
+      {isAdmin && <AdminUsersPanel />}
 
       <section className="rounded-xl border border-line bg-surface p-5">
         <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">

@@ -10,6 +10,8 @@ interface AuthState {
   profile: Profile | null
   isAdmin: boolean
   loading: boolean
+  passwordRecovery: boolean
+  clearPasswordRecovery: () => void
   refreshProfile: () => Promise<void>
   signOut: () => Promise<void>
 }
@@ -43,6 +45,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
   const [profile, setProfile] = useState<Profile | null>(null)
   const [loading, setLoading] = useState(true)
+  const [passwordRecovery, setPasswordRecovery] = useState(
+    () =>
+      typeof window !== 'undefined' &&
+      window.location.hash.includes('type=recovery'),
+  )
 
   useEffect(() => {
     supabase.auth
@@ -50,8 +57,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .then(({ data }) => setSession(data.session))
       .finally(() => setLoading(false))
 
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, next) => {
       setSession(next)
+      if (event === 'PASSWORD_RECOVERY') {
+        setPasswordRecovery(true)
+      }
     })
 
     return () => sub.subscription.unsubscribe()
@@ -77,6 +87,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       profile: resolvedProfile,
       isAdmin: Boolean(resolvedProfile?.is_admin),
       loading,
+      passwordRecovery,
+      clearPasswordRecovery: () => setPasswordRecovery(false),
       refreshProfile: async () => {
         if (!activeUser) {
           setProfile(null)
@@ -89,7 +101,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await supabase.auth.signOut()
       },
     }
-  }, [session, profile, loading])
+  }, [session, profile, loading, passwordRecovery])
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

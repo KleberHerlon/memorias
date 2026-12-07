@@ -21,14 +21,16 @@ create extension if not exists pgcrypto;
 -- 1. profiles — perfil de cada autor (ligado ao auth.users)
 -- ---------------------------------------------------------------------------
 create table if not exists public.profiles (
-  id               uuid primary key references auth.users (id) on delete cascade,
-  display_name     text not null default '',
-  avatar_url       text,
-  bio              text,
-  pass_the_baton   boolean not null default false,
-  is_admin         boolean not null default false,
-  last_active_at   timestamptz,
-  created_at       timestamptz not null default now()
+  id                  uuid primary key references auth.users (id) on delete cascade,
+  display_name        text not null default '',
+  avatar_url          text,
+  bio                 text,
+  whatsapp            text,
+  email_notifications boolean not null default true,
+  pass_the_baton      boolean not null default false,
+  is_admin            boolean not null default false,
+  last_active_at      timestamptz,
+  created_at          timestamptz not null default now()
 );
 
 create or replace function public.protect_profile_admin_flag()
@@ -134,6 +136,7 @@ create table if not exists public.story_citations (
   is_deceased             boolean not null default false,
   contact_name            text,
   contact_email           text,
+  contact_whatsapp        text,
   contact_channel         text not null default 'whatsapp' check (contact_channel in (
                             'whatsapp', 'email', 'copy'
                           )),
@@ -579,9 +582,11 @@ declare
   c             public.story_citations;
   v_story_title text;
   v_author_id   uuid;
+  v_visibility  text;
   v_uid         uuid;
   v_actor_name  text;
   v_req         record;
+  v_other_cp    uuid;
 begin
   select * into c
   from public.story_citations
@@ -594,8 +599,8 @@ begin
     raise exception 'Convite não encontrado ou expirado.';
   end if;
 
-  select s.title, s.author_id
-    into v_story_title, v_author_id
+  select s.title, s.author_id, s.visibility
+    into v_story_title, v_author_id, v_visibility
   from public.stories s
   where s.id = c.story_id;
 
@@ -629,6 +634,30 @@ begin
         '/relato/' || c.story_id::text,
         c.story_id
       );
+    end if;
+
+    if v_visibility not in ('private', 'legacy_vault') then
+      for v_other_cp in
+        select distinct c2.counterpart_profile_id
+        from public.story_citations c2
+        where c2.story_id = c.story_id
+          and c2.id <> c.id
+          and c2.status = 'approved'
+          and c2.counterpart_profile_id is not null
+          and c2.counterpart_profile_id <> v_uid
+          and (v_author_id is null or c2.counterpart_profile_id <> v_author_id)
+      loop
+        insert into public.notifications (user_id, actor_id, type, title, body, link, story_id)
+        values (
+          v_other_cp,
+          v_uid,
+          'citation_approved',
+          coalesce(v_actor_name, c.name) || ' aprovou a citação em "' || v_story_title || '"',
+          'O nome agora aparece no relato.',
+          '/relato/' || c.story_id::text,
+          c.story_id
+        );
+      end loop;
     end if;
 
     for v_req in
@@ -1163,6 +1192,7 @@ create table if not exists public.notifications (
   actor_id   uuid references public.profiles (id) on delete set null,
   type       text not null check (type in (
                'cited_in_story',
+               'story_new_citation',
                'citation_approved',
                'citation_declined',
                'citation_adjust_requested',
@@ -1177,6 +1207,7 @@ create table if not exists public.notifications (
   body       text,
   link       text not null,
   story_id   uuid references public.stories (id) on delete cascade,
+  emailed_at timestamptz,
   read_at    timestamptz,
   created_at timestamptz not null default now()
 );
@@ -1187,6 +1218,8 @@ create index if not exists notifications_user_unread_idx
   on public.notifications (user_id) where read_at is null;
 create index if not exists notifications_story_idx
   on public.notifications (story_id);
+create index if not exists notifications_pending_email_idx
+  on public.notifications (story_id, created_at) where emailed_at is null;
 
 alter table public.notifications enable row level security;
 
@@ -1233,46 +1266,80 @@ declare
   v_target_user uuid;
   v_story_title text;
   v_author_id   uuid;
+  v_visibility  text;
   v_author_name text;
+  v_recipient   uuid;
+  v_title       text;
+  v_body        text;
 begin
-  if new.status <> 'pending' then
-    return new;
-  end if;
-
-  v_email := nullif(btrim(coalesce(new.contact_email, '')), '');
-  if v_email is null then
-    return new;
-  end if;
-
-  select u.id into v_target_user
-  from auth.users u
-  where lower(u.email) = lower(v_email)
-  limit 1;
-
-  if v_target_user is null then
-    return new;
-  end if;
-
-  select s.title, s.author_id, coalesce(nullif(p.display_name, ''), 'Alguém')
-    into v_story_title, v_author_id, v_author_name
+  select s.title, s.author_id, s.visibility, coalesce(nullif(p.display_name, ''), 'Alguém')
+    into v_story_title, v_author_id, v_visibility, v_author_name
   from public.stories s
   join public.profiles p on p.id = s.author_id
   where s.id = new.story_id;
 
-  if v_author_id is null or v_target_user = v_author_id then
+  if v_author_id is null then
     return new;
   end if;
 
-  insert into public.notifications (user_id, actor_id, type, title, body, link, story_id)
-  values (
-    v_target_user,
-    v_author_id,
-    'cited_in_story',
-    v_author_name || ' citou você em "' || v_story_title || '"',
-    'Leia o relato e escolha se aprova seu nome.',
-    '/convite/' || new.invite_token,
-    new.story_id
-  );
+  if new.status = 'pending' then
+    v_email := nullif(btrim(coalesce(new.contact_email, '')), '');
+    if v_email is not null then
+      select u.id into v_target_user
+      from auth.users u
+      where lower(u.email) = lower(v_email)
+      limit 1;
+
+      if v_target_user is not null and v_target_user <> v_author_id then
+        insert into public.notifications (user_id, actor_id, type, title, body, link, story_id)
+        values (
+          v_target_user,
+          v_author_id,
+          'cited_in_story',
+          v_author_name || ' citou você em "' || v_story_title || '"',
+          'Leia o relato e escolha se aprova seu nome.',
+          '/convite/' || new.invite_token,
+          new.story_id
+        );
+      end if;
+    end if;
+  end if;
+
+  if v_visibility not in ('private', 'legacy_vault') then
+    if new.layer_id is not null then
+      v_title := v_author_name || ' citou uma nova pessoa em uma nota de "' || v_story_title || '"';
+    else
+      v_title := v_author_name || ' citou uma nova pessoa em "' || v_story_title || '"';
+    end if;
+
+    if new.status = 'anonymized' then
+      v_body := 'Uma nova citação anonimizada foi adicionada ao relato.';
+    else
+      v_body := 'A nova pessoa citada foi convidada e aguarda aprovação do nome.';
+    end if;
+
+    for v_recipient in
+      select distinct c.counterpart_profile_id
+      from public.story_citations c
+      where c.story_id = new.story_id
+        and c.id <> new.id
+        and c.status = 'approved'
+        and c.counterpart_profile_id is not null
+        and c.counterpart_profile_id <> v_author_id
+        and (v_target_user is null or c.counterpart_profile_id <> v_target_user)
+    loop
+      insert into public.notifications (user_id, actor_id, type, title, body, link, story_id)
+      values (
+        v_recipient,
+        v_author_id,
+        'story_new_citation',
+        v_title,
+        v_body,
+        '/relato/' || new.story_id::text,
+        new.story_id
+      );
+    end loop;
+  end if;
 
   return new;
 end;

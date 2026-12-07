@@ -22,6 +22,8 @@ function NotificationIcon({ type }: { type: NotificationType }) {
   switch (type) {
     case 'cited_in_story':
       return <AtSign className={`${cls} text-brand-ink`} />
+    case 'story_new_citation':
+      return <UserPlus className={`${cls} text-brand-ink`} />
     case 'citation_approved':
       return <Check className={`${cls} text-sage-ink`} />
     case 'citation_declined':

@@ -5,6 +5,8 @@ import {
   ArrowLeft,
   Clock,
   Lock,
+  Mail,
+  MessageCircle,
   Pencil,
   Plus,
   Printer,
@@ -47,7 +49,13 @@ import {
   relocateStoryPhotoIfNeeded,
   resolveStoryPhotoUrl,
 } from '../lib/photos'
-import { copyText, sendInviteEmail } from '../lib/share'
+import {
+  copyText,
+  dispatchNotificationEmails,
+  mailtoUpdateLink,
+  sendInviteEmail,
+  whatsappUpdateLink,
+} from '../lib/share'
 
 type LayerWithAuthor = StoryLayer & { profiles: { display_name: string } | null }
 
@@ -631,6 +639,7 @@ export function StoryRead() {
               <LayerCard
                 key={l.id}
                 layer={l}
+                storyId={story.id}
                 canDelete={Boolean(
                   user &&
                     (isAdmin ||
@@ -661,6 +670,7 @@ export function StoryRead() {
                   <AuthorCitationRow
                     key={c.id}
                     citation={c}
+                    storyId={story.id}
                     authorName={authorName}
                     storyTitle={story.title}
                     canDelete={isAdmin}
@@ -718,6 +728,7 @@ export function StoryRead() {
 
 function LayerCard({
   layer: l,
+  storyId,
   canDelete,
   isAuthor,
   isAdmin,
@@ -728,6 +739,7 @@ function LayerCard({
   onDeleted,
 }: {
   layer: LayerWithAuthor
+  storyId: string
   canDelete: boolean
   isAuthor: boolean
   isAdmin: boolean
@@ -815,6 +827,7 @@ function LayerCard({
       )}
       <LayerCitations
         layerId={l.id}
+        storyId={storyId}
         isAuthor={isAuthor}
         isAdmin={isAdmin}
         authorName={authorName}
@@ -829,6 +842,7 @@ function LayerCard({
 
 function LayerCitations({
   layerId,
+  storyId,
   isAuthor,
   isAdmin,
   authorName,
@@ -838,6 +852,7 @@ function LayerCitations({
   onDeleted,
 }: {
   layerId: string
+  storyId: string
   isAuthor: boolean
   isAdmin: boolean
   authorName: string
@@ -855,6 +870,7 @@ function LayerCitations({
           <AuthorCitationRow
             key={c.id}
             citation={c}
+            storyId={storyId}
             authorName={authorName}
             storyTitle={storyTitle}
             canDelete={isAdmin}
@@ -918,12 +934,14 @@ function CitationRow({ citation: c }: { citation: StoryCitationPublic }) {
 
 function AuthorCitationRow({
   citation: c,
+  storyId,
   authorName,
   storyTitle,
   canDelete = false,
   onDeleted,
 }: {
   citation: StoryCitation
+  storyId: string
   authorName: string
   storyTitle: string
   canDelete?: boolean
@@ -991,7 +1009,42 @@ function AuthorCitationRow({
               expiresAt={c.expires_at}
               token={c.invite_token}
               contactEmail={c.contact_email}
+              contactWhatsapp={c.contact_whatsapp}
             />
+          )}
+          {c.status === 'approved' && (
+            <>
+              <a
+                href={whatsappUpdateLink({
+                  citedName: c.name,
+                  authorName,
+                  storyTitle,
+                  storyId,
+                  phone: c.contact_whatsapp,
+                })}
+                target="_blank"
+                rel="noreferrer"
+                className="no-print inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-line bg-paper px-3 font-sans text-xs font-medium text-ink transition-colors hover:bg-brand-soft/45"
+              >
+                <MessageCircle className="h-3.5 w-3.5 text-sage-ink" /> Avisar
+                no WhatsApp
+              </a>
+              {c.contact_email && (
+                <a
+                  href={mailtoUpdateLink({
+                    to: c.contact_email,
+                    citedName: c.name,
+                    authorName,
+                    storyTitle,
+                    storyId,
+                  })}
+                  className="no-print inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-line bg-paper px-3 font-sans text-xs font-medium text-ink transition-colors hover:bg-brand-soft/45"
+                >
+                  <Mail className="h-3.5 w-3.5 text-brand-ink" /> Avisar por
+                  e-mail
+                </a>
+              )}
+            </>
           )}
           {canDelete &&
             (confirming ? (
@@ -1088,6 +1141,7 @@ function AuthorNoteForm({
         is_deceased: d.is_deceased,
         contact_name: d.contact_name.trim() || null,
         contact_email: d.contact_email.trim() || null,
+        contact_whatsapp: d.contact_whatsapp.trim() || null,
         contact_channel: d.contact_channel,
         decline_action: d.decline_action,
         no_contact_available: d.no_contact_available,
@@ -1115,6 +1169,7 @@ function AuthorNoteForm({
       }
     }
 
+    void dispatchNotificationEmails(storyId)
     setSaving(false)
     setBody('')
     setDrafts([])
@@ -1208,6 +1263,7 @@ function ComplementForm({
     }
     setDone(true)
     setBody('')
+    void dispatchNotificationEmails(storyId)
     onAdded()
   }
 
