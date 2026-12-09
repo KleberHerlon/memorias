@@ -4,6 +4,7 @@ import { LogOut } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { WaxSeal } from './WaxSeal'
 import { NotificationBell } from './NotificationBell'
+import { PartnerKafeBanner } from './PartnerKafeBanner'
 import { IconButton } from './ui'
 import { useAuth } from '../context/AuthContext'
 
@@ -110,15 +111,28 @@ export function Layout() {
         <Outlet />
       </main>
 
+      <PartnerKafeBanner />
+
       <footer className="no-print border-t border-line py-8 text-center text-sm text-ink-soft">
         <WaxSeal size={34} className="mx-auto mb-3" />
         <p className="px-4">Memórias — um acervo de vida, não uma rede social.</p>
-        <Link
-          to="/sobre"
-          className="mt-2 inline-flex min-h-11 items-center rounded-lg px-3 font-sans text-sm font-medium text-brand-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
-        >
-          Sobre o Memórias
-        </Link>
+        <div className="mt-2 flex flex-wrap items-center justify-center gap-3">
+          <Link
+            to="/sobre"
+            className="inline-flex min-h-11 items-center rounded-lg px-3 font-sans text-sm font-medium text-brand-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+          >
+            Sobre o Memórias
+          </Link>
+          <span className="text-line" aria-hidden="true">·</span>
+          <a
+            href="https://kafe-artesanal.relatos.workers.dev/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-11 items-center rounded-lg px-3 font-sans text-sm font-medium text-brand-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+          >
+            Apoio: Kafé Artesanal ↗
+          </a>
+        </div>
       </footer>
     </div>
   )
